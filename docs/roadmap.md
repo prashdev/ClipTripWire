@@ -27,6 +27,10 @@ Every stage is bound by the rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md]
 - Prototype the detection rules as a plain library with no user interface, and run them against the corpus.
 - Talk to people who would use this (developers, support staff, people who handle crypto) and write down what they say, without quoting anyone who has not agreed to it.
 
+**Progress:**
+
+- Secrets checks prototyped in `packages/core` with no user interface: 19 rules covering provider API keys and tokens, private keys, JWTs, passwords in URLs and config, and long random values assigned to secret-sounding names. Tested against synthetic fixtures only; the corpus does not exist yet, so no false-positive rate has been measured. See `eval/reports/secrets.md` for what the fixtures do and do not cover.
+
 **Exit criteria:**
 
 - A short list of checks that fire on the risky part of the corpus and stay quiet on the ordinary part, with the false-positive rate measured and written down.

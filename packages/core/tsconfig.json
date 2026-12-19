@@ -1,0 +1,22 @@
+{
+  // Engine source only. The lib is plain ES2022 with no DOM and no Node.js
+  // types, so `fetch`, `console`, `process` and storage APIs do not exist
+  // here and any use of them fails type checking.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "types": [],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "rules/*.json"]
+}

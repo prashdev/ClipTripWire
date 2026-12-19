@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["./**/*.ts", "../fixtures/**/*.ts", "../src/**/*.ts", "../rules/*.json", "../../../types/node-shim.d.ts"]
+}

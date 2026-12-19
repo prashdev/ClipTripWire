@@ -1,0 +1,85 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { scan, DEFAULT_LIMITS } from "../src/index.ts";
+
+const SECRET_LINE = "\nDB_PASSWORD=correct-horse-battery-staple\n";
+
+describe("size limits", () => {
+  it("skips clips over the hard limit and never calls them clean", () => {
+    const text = "a".repeat(DEFAULT_LIMITS.hardLimitChars + 1);
+    const result = scan({ text });
+    assert.equal(result.status, "skipped");
+    assert.equal(result.coverage.charsScanned, 0);
+    assert.equal(result.coverage.rulesRun.length, 0);
+    assert.ok(result.coverage.rulesSkipped.every((s) => s.reason === "size"));
+  });
+
+  it("scans only the first maxChars and reports partial", () => {
+    const padding = "a ".repeat(100);
+    const text = padding + SECRET_LINE;
+    const result = scan({ text }, { maxChars: 50 });
+    assert.equal(result.status, "partial");
+    assert.equal(result.coverage.charsScanned, 50);
+    assert.equal(result.coverage.charsTotal, text.length);
+    assert.equal(result.findings.length, 0, "the secret past the limit is not seen");
+  });
+
+  it("does not split a surrogate pair at the limit", () => {
+    const text = "a".repeat(9) + "😀" + "b";
+    const result = scan({ text }, { maxChars: 10 });
+    assert.equal(result.coverage.charsScanned, 9);
+  });
+
+  it("stops at the time budget and reports which rules did not run", () => {
+    let now = 0;
+    const clock = () => (now += 30);
+    const result = scan({ text: SECRET_LINE }, { budgetMs: 50, clock });
+    assert.equal(result.status, "partial");
+    assert.ok(result.coverage.rulesSkipped.length > 0);
+    assert.ok(result.coverage.rulesSkipped.every((s) => s.reason === "budget"));
+  });
+
+  it("can disable a rule without making the scan partial", () => {
+    const result = scan({ text: SECRET_LINE }, { disabledRules: ["secret.password-assignment"] });
+    assert.equal(result.status, "complete");
+    assert.equal(result.findings.length, 0);
+    assert.ok(result.coverage.rulesSkipped.some((s) => s.ruleId === "secret.password-assignment" && s.reason === "disabled"));
+  });
+});
+
+describe("worst-case inputs at the full-scan limit", () => {
+  // Generous ceiling for a slow CI machine. The target in the architecture
+  // document is far lower; this test exists to catch quadratic or worse
+  // behaviour, which would take many seconds at this size.
+  const CEILING_MS = 2000;
+  const size = DEFAULT_LIMITS.maxChars;
+  const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+
+  const adversarial: Record<string, string> = {
+    "letters": fill("a"),
+    "upper and digits": fill("A1"),
+    "base64 run": fill("aB3+/"),
+    "equals signs": fill("="),
+    "key and equals": fill("token="),
+    "colons": fill(":"),
+    "open quotes": fill('password: "'),
+    "scheme separators": fill("://"),
+    "userinfo without host": fill("a://b:c"),
+    // Header only, no key body. Split so secret scanners do not flag the source line.
+    "pem headers": fill("-----BEGIN RSA " + "PRIVATE KEY-----\n"),
+    "jwt starts": fill("eyJ"),
+    "jwt-like segments": fill("eyJabcdefghijk."),
+    "token prefixes": fill("ghp_sk-proj-xoxb-AKIA"),
+    "newlines": fill("\n"),
+  };
+
+  for (const [name, text] of Object.entries(adversarial)) {
+    it(`finishes quickly on ${name}`, () => {
+      const started = Date.now();
+      const result = scan({ text });
+      const took = Date.now() - started;
+      assert.ok(took < CEILING_MS, `${name} took ${took} ms`);
+      assert.notEqual(result.status, "skipped");
+    });
+  }
+});

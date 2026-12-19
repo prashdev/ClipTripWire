@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes how ClipTripwire will be built. None of it exists yet. It is written before the code so that the privacy rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md](../AGENTS.md) shape the design, rather than being retrofitted.
+This document describes how ClipTripwire will be built. Only the first slice exists so far: the detector core in `packages/core` with the secrets pack, its tests and its evaluation script. The rest is design. It is written before the code so that the privacy rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md](../AGENTS.md) shape the design, rather than being retrofitted.
 
 Every network call, permission, dependency or storage choice is a maintainer decision with an ID (D1, D2, …). Where one comes up in the text it is marked **Decision Dn**, or **Approval needed (Dn)** if it has not been decided yet. The [decision register](#decision-register) at the end records each decision's status, date and any conditions. Where the text and the register disagree, the register wins.
 
@@ -27,16 +27,15 @@ ClipTripWire/                 ← repository root
 ├─ packages/
 │  └─ core/                   detector engine, rule packs, remedies
 │     ├─ src/
-│     │  ├─ scan.ts           entry point: scan(), applyRemedy()
-│     │  ├─ engine/           rule runner, budgets, span handling
-│     │  ├─ validators/       built-in checks: luhn, mod97, entropy, shell tokeniser…
-│     │  └─ remedies/         redact, defang, clean
+│     │  ├─ index.ts          public exports
+│     │  ├─ scan.ts           scan(): rule order, budgets, boosts, overlaps, spans
+│     │  ├─ remedy.ts         applyRemedy(): redact (defang and clean come later)
+│     │  ├─ engine/           matchers, validators.ts, builtins/
+│     │  └─ pack/             closed schema, validation, regex-subset parser
 │     ├─ rules/               rule packs as JSON (data, not code)
-│     │  ├─ commands.json
-│     │  ├─ hidden-text.json
-│     │  ├─ secrets.json
-│     │  └─ pii.json
-│     ├─ fixtures/            synthetic positive and negative examples per rule
+│     │  ├─ secrets.json      the only pack so far
+│     │  └─ …                 commands, hidden-text and pii to follow
+│     ├─ fixtures/            synthetic fixtures, one module per pack
 │     └─ test/
 ├─ apps/
 │  ├─ web/                    playground (static HTML, CSS, one bundled script)
@@ -69,18 +68,21 @@ Rules for the layout:
 ### 3.1 Entry points
 
 ```ts
-// packages/core/src/scan.ts
+// packages/core/src/index.ts
 
 export function scan(input: ScanInput, options?: ScanOptions): ScanResult;
 
 export function applyRemedy(
   text: string,
-  findings: Finding[],
+  findings: readonly Finding[],
   remedy: RemedyKind,
-): RemedyResult;
+  options?: ScanOptions,     // used for the rescan of the remedied text
+): RemedyResult;             // { text, changes, rescan }
 
-export const rulePacks: readonly RulePackInfo[];   // id, version, rule count
+export const rulePacks: readonly RulePackInfo[];   // id, version, ruleIds
 ```
+
+The package also exports `DEFAULT_LIMITS`, `CoreError`, and the pack checks `validatePack`, `checkJsonText`, `checkRegexSubset` and `loadPack`, which the build and the tests use (section 4.5).
 
 Both functions are pure and synchronous. Same input, same output, no side effects, nothing kept between calls. The caller owns the text and decides how long it lives.
 
@@ -104,8 +106,12 @@ interface ScanOptions {
   disabledRules?: string[];
   budgetMs?: number;         // default 50; see section 9
   maxChars?: number;         // default 262 144; see section 9
+  hardLimitChars?: number;   // default 2 097 152; see section 9
+  clock?: () => number;      // milliseconds; injectable so tests can exhaust the budget
 }
 ```
+
+The first slice implements `text` and `context.destination` as a type only. `html` and `previous` arrive with the rules that use them.
 
 `destination` is a hint the surface works out locally, for example from the page's hostname in the extension. It changes severity, for instance a shell command matters more when the destination is a terminal, and it never leaves the engine.
 
@@ -119,7 +125,7 @@ interface ScanResult {
     charsScanned: number;
     charsTotal: number;
     rulesRun: string[];      // rule IDs that actually ran
-    rulesSkipped: string[];  // with reason codes, e.g. budget, size
+    rulesSkipped: { ruleId: string; reason: "budget" | "size" | "disabled" }[];
   };
   durationMs: number;
 }
@@ -149,19 +155,28 @@ interface Finding {
   facts: Fact[];             // non-sensitive evidence, e.g. { kind: "luhn-valid" }
   remedies: RemedyKind[];    // which remedies make sense for this finding
   sensitive: boolean;        // true for secrets and PII: drives history exclusion and masking
+  redaction?: Redaction;     // present when remedies include "redact"
 }
 
 interface Span {
   start: number;             // UTF-16 code unit offset, inclusive
   end: number;               // exclusive
+  line: number;              // 1-based
+  column: number;            // 1-based, in UTF-16 code units
   role: "match" | "context"; // the hit itself, or surrounding text that explains it
   label?: string;            // "secret key", "hidden instruction"
+}
+
+interface Redaction {
+  start: number;
+  end: number;
+  replacement: string;       // fixed text from the rule ID, e.g. "[redacted: aws-secret-access-key]"
 }
 
 type RemedyKind = "redact" | "defang" | "clean" | "remove-lines";
 ```
 
-A finding **never contains the matched text**. It holds offsets into the text the caller already has, and the UI highlights by slicing that text in memory. `facts` follow the same rule. They may say "passes Luhn check", "41 invisible characters" or "decodes to a PowerShell command", but never quote content.
+A finding **never contains the matched text**. It holds offsets into the text the caller already has, and the UI highlights by slicing that text in memory. The redaction replacement is built from the rule ID, never from the clip. `facts` follow the same rule. They may say "passes Luhn check", "41 invisible characters" or "decodes to a PowerShell command", but never quote content.
 
 #### Finding metadata is sensitive
 
@@ -175,7 +190,7 @@ So everything in a finding, including rule IDs, offsets, lengths, `facts`, count
 
 - **Not logged by default.** Shipped builds contain no logging of findings or any part of them: not to the console, not to a file, not to the Windows event log.
 - **Not stored by default.** No finding, and nothing derived from one, is written to `chrome.storage`, `localStorage`, IndexedDB, cookies, files, the registry or a settings file.
-- **Not in errors.** Errors raised by the engine carry a fixed code, such as `E_BUDGET` or `E_PACK_INVALID`, and nothing else: no rule ID, offset, length or text.
+- **Not in errors.** Errors raised by the engine carry a fixed code, such as `E_PACK_INVALID`, `E_REMEDY_UNSUPPORTED` or `E_INPUT`, and nothing else: no rule ID, offset, length or text.
 - **Dropped with the clip.** A surface holds findings only while the warning is on screen, then discards them along with the clip.
 - **Synthetic data is the exception.** Tests and the evaluation runner may record findings in full, because their input is synthetic (section 10).
 
@@ -202,29 +217,27 @@ The format is closed. Every field, every allowed value and every limit is listed
   "schema": 1,
   "pack": "secrets",
   "version": "0.1.0",
+  "fixtures": "fixtures/secrets.fixtures.ts",
   "rules": [
     {
       "id": "secret.aws-access-key-id",
       "category": "secret",
-      "severity": "high",
+      "severity": "medium",
       "confidence": "high",
-      "title": "Cloud access key",
+      "title": "AWS access key ID",
       "explanation": "This looks like an AWS access key ID. On its own it identifies an account; next to its secret key it is a working login.",
       "match": {
         "type": "regex",
-        "pattern": "\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b"
+        "pattern": "\\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\\b",
+        "flags": ""
       },
-      "validators": [],
+      "validators": ["not-repetitive"],
       "boost": [
         { "when": "nearby", "rule": "secret.aws-secret-access-key", "within": 400, "severity": "high" }
       ],
-      "remedies": ["redact", "remove-lines"],
+      "remedies": ["redact"],
       "sensitive": true,
-      "targets": { "recall": 0.95 },
-      "fixtures": {
-        "positive": "fixtures/secrets/aws-access-key-id.pos.txt",
-        "negative": "fixtures/secrets/aws-access-key-id.neg.txt"
-      }
+      "targets": { "recall": 0.9 }
     }
   ]
 }
@@ -232,7 +245,9 @@ The format is closed. Every field, every allowed value and every limit is listed
 
 ### 4.1 Fields
 
-A pack has exactly four top-level fields: `schema` (the integer `1`), `pack` (lower-case letters and hyphens, at most 32 characters), `version` (semantic version) and `rules` (1 to 200 rules).
+A pack has exactly five top-level fields: `schema` (the integer `1`), `pack` (lower-case letters and hyphens, at most 32 characters), `version` (semantic version), `fixtures` (the pack's fixture module, `fixtures/<name>.fixtures.ts` inside `packages/core`) and `rules` (1 to 200 rules).
+
+Fixtures are named once per pack rather than once per rule: one module holds every positive, near-miss and known false positive for the pack, each labelled with the rule IDs it expects (section 10.1). A test fails if any rule in the pack lacks a positive or a near-miss.
 
 Each rule has exactly these fields. Required fields are marked; every other field is optional; no other field is allowed.
 
@@ -250,7 +265,6 @@ Each rule has exactly these fields. Required fields are marked; every other fiel
 | `remedies` (required) | One or more of `redact`, `defang`, `clean`, `remove-lines` |
 | `sensitive` (required) | `true` or `false`. Must be `true` for `secret` and `pii` |
 | `targets` (required) | `{ "recall": 0–1 }`, section 10.4 |
-| `fixtures` (required) | `{ "positive": <path>, "negative": <path> }`, both inside `packages/core/fixtures/` |
 
 ### 4.2 Matcher types
 
@@ -263,10 +277,14 @@ There are exactly four. Each has a closed set of fields and limits.
 | `keywords` | `words`, `caseInsensitive`, `wholeWord` | 1 to 256 words, each 1 to 128 characters; booleans default to `false`. Matched in a single pass over the text | `iex`, `Invoke-Expression`, `-EncodedCommand`, "ignore previous instructions" |
 | `builtin` | `name`, `params` | `name` from the list below; `params` may only contain the keys that detector declares, with the types it declares | See below |
 
-Built-in detectors, each implemented and tested in `packages/core/src/engine/builtins/`:
+Built-in detectors, each implemented and tested in `packages/core/src/engine/builtins/`. The first four exist and are used by the secrets pack; the rest are planned and will be added with the packs that need them.
 
 | `name` | What it finds | `params` |
 | --- | --- | --- |
+| `keyed-value` | A value assigned to a named key, as in `password=…`, `"client_secret": "…"` or `Password=…;` in a connection string. Reports the value only. Skips comparisons, placeholders, masked values, variable references and values that look like code; an unquoted value in the middle of a line must also be at least 16 characters with 3.5 bits of entropy per character | `keys`: 1–64 names; `valueClass`: `base64`, `hex`, `token` or `any`; `minLength`, `maxLength`: 1–256; `minEntropy`: 0–8 |
+| `url-password` | The password in `scheme://user:password@host`, skipping placeholders and variable references | none |
+| `pem-private-key` | PEM private key blocks, BEGIN to END, or to the end of the base64 body if the END line is missing | `encrypted`: `true` for passphrase-protected keys only, `false` for the rest |
+| `jwt` | JSON Web Tokens whose decoded header names an algorithm | none |
 | `shell-pipeline` | Download piped into a shell or interpreter, after normalising quotes and line continuations | `shells`: subset of `sh`, `bash`, `zsh`, `powershell`, `pwsh`, `cmd`, `python` |
 | `encoded-command` | PowerShell `-EncodedCommand` and similar flags with a base64 argument | none |
 | `tag-text` | Runs of Unicode tag characters, decoded to the text they spell | `minRun`: 1–1000 |
@@ -281,7 +299,7 @@ Adding a matcher type or a built-in detector is a code change in `packages/core`
 
 ### 4.3 Validators
 
-Validators run on a candidate match and can reject it or add a `fact`. The complete list, in `packages/core/src/validators/`: `luhn`, `iban-mod97`, `min-entropy`, `base64-decodes-to-script`, `domain-is-punycode`, `not-all-same-char`. Like matchers, a new validator is a code change; using an existing one is a data change.
+Validators run on a candidate match and can reject it or add a `fact`. The complete list lives in `packages/core/src/engine/validators.ts`. Implemented: `not-repetitive` (rejects a match where one character makes up more than half of it, such as `AKIAXXXXXXXXXXXXXXXX`) and `min-entropy` (at least 3 bits per character). Planned, with the packs that need them: `luhn`, `iban-mod97`, `base64-decodes-to-script`, `domain-is-punycode`. Like matchers, a new validator is a code change; using an existing one is a data change.
 
 ### 4.4 Regex subset
 
@@ -316,8 +334,10 @@ Rejected, with no exceptions:
 4. **Regex allowlist.** The pattern is parsed by the project's own parser for the subset in 4.4. Anything the parser does not recognise is rejected. It does not ask whether JavaScript accepts the pattern; it asks whether the pattern is inside the subset.
 5. **Compiles.** The pattern compiles with the `u` flag.
 6. **Worst-case timing.** Each pattern runs against generated adversarial inputs at the full-scan size limit (section 9) and must finish within its time limit.
-7. **Fixtures.** Both fixture files exist, pass fixture hygiene (10.2), and the rule's tests pass (10.1).
+7. **Fixtures.** The pack's fixture module exists, every rule has a positive and a near-miss in it, the module passes fixture hygiene (10.2), and the rule tests pass (10.1).
 8. **Consistency.** `sensitive` is `true` for `secret` and `pii`; IDs are unique across packs.
+
+In the first slice there is no separate build step yet. Steps 1 to 5 and 8 are `checkJsonText` and `validatePack` in `packages/core/src/pack/`, run on every pack by `packages/core/test/pack.test.ts`, which also checks that deliberately broken packs are rejected. Step 6 is `packages/core/test/limits.test.ts`, which runs every rule over adversarial inputs at the full-scan size limit. Step 7 is `secrets.test.ts` and `fixture-hygiene.test.ts`. `tools/checks/rule-packs` will wrap the same functions when the build exists.
 
 As a second line of defence, the engine refuses at load any rule whose matcher type, built-in name or validator it does not recognise, and raises `E_PACK_INVALID` instead of skipping it silently.
 
@@ -555,7 +575,7 @@ All test data is synthetic, under the rules in [AGENTS.md](../AGENTS.md#test-fix
 
 ### 10.1 Rule tests
 
-Every rule ships with a positive fixture (text it must flag, with the expected spans) and a negative fixture (near-misses it must not flag). The rule tests check:
+Every rule ships with at least one positive fixture (text it must flag, with the expected spans) and one negative fixture (near-misses it must not flag). Each pack's fixtures live in one TypeScript module named by the pack's `fixtures` field, such as `packages/core/fixtures/secrets.fixtures.ts`. A fixture is `positive`, `negative` or `known-false-positive`; the last kind records text the rules flag wrongly on purpose and must say why, so the trade-off is written down rather than hidden. Fixtures are TypeScript rather than text files so that secret-shaped values can be assembled from parts at test time. The rule tests check:
 
 - every positive fixture produces the expected finding, with spans on the right characters;
 - no negative fixture produces that rule's finding;
@@ -588,7 +608,9 @@ Nothing goes into the corpus from the open web. Scraped code can carry real secr
 
 ### 10.4 Metrics and the false-positive budget
 
-`tools/eval` runs every pack over the corpus and writes a report (Markdown and JSON) with, per rule and per category:
+Until the corpus exists, `tools/eval/secrets.ts` (`pnpm eval`) runs the secrets pack over its fixture module and reports true positives, false positives (known and unexpected), misses, precision and recall per rule against each rule's target, and a hand-maintained list of false-positive risks and gaps the fixtures do not cover. It exits non-zero if a rule falls below its recall target or an unexpected false positive appears. `pnpm eval:write` saves the report to `eval/reports/secrets.md`.
+
+Once the corpus exists, `tools/eval` runs every pack over it and writes a report (Markdown and JSON) with, per rule and per category:
 
 - **recall**: share of risky clips where the expected rule fired;
 - **false-positive rate**: findings per 1,000 benign clips, split by severity;
@@ -650,7 +672,7 @@ Extension: `storage`, `activeTab`, `scripting`, and optional per-site host permi
 
 ### Dependencies
 
-Runtime: none in `packages/core` (D1). Dev and CI: pnpm, TypeScript, esbuild, `node:test`, a headless browser for extension tests, and a secret scanner (D2, D11). Desktop runtime: pending D7. Every dependency is pinned in a lockfile and reviewed before it is added (threat model T4).
+Runtime: none in `packages/core` (D1). Dev and CI: pnpm, TypeScript, esbuild, `node:test`, a headless browser for extension tests, and a secret scanner (D2, D11). Installed so far: `typescript` only, pinned exactly, with install scripts disabled in `.npmrc`. Desktop runtime: pending D7. Every dependency is pinned in a lockfile and reviewed before it is added (threat model T4).
 
 ### Storage
 
@@ -671,7 +693,7 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | ID | Decision | Status | Date | Conditions and notes |
 | --- | --- | --- | --- | --- |
 | D1 | Core in TypeScript, compiled to plain ES2022, with no runtime dependencies | Approved | 2026-12-19 | |
-| D2 | Dev tooling: pnpm, TypeScript, esbuild, `node:test` | Approved | 2026-12-19 | |
+| D2 | Dev tooling: pnpm, TypeScript, esbuild, `node:test` | Approved | 2026-12-19 | First slice: Node 24 runs the TypeScript sources directly by stripping types, so tests need no build step. `typescript` 7.0.2 is used for type-checking only. pnpm 12.29.0 is pinned in `packageManager` and run through corepack. No `@types/node`: tests and tools use a small local declaration file, `types/node-shim.d.ts`, and `packages/core` is type-checked without Node or DOM types, so a stray `fetch` or `console` there fails the build. esbuild not added yet |
 | D3 | Playground built into `ClipTripWire/play/` on the existing GitHub Pages site | Approved with conditions | 2026-12-19 | Strict CSP blocking all outgoing connections; build fails if it is missing or weakened (section 6.3) |
 | D4 | No remote rule-pack updates; packs ship only with releases | Approved | 2026-12-19 | |
 | D5 | Extension permissions: `storage`, `activeTab`, `scripting`, optional per-site host permissions; no `clipboardRead` | Approved | 2026-12-19 | Prototype check (section 7.3) must pass P1–P3 before Stage 1 extension work |
