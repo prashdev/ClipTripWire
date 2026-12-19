@@ -2,7 +2,7 @@
 
 This document describes how ClipTripwire will be built. None of it exists yet. It is written before the code so that the privacy rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md](../AGENTS.md) shape the design, rather than being retrofitted.
 
-Anything marked **Approval needed** is a network call, permission, dependency or storage decision that the maintainer must sign off before it is built. Each one has an ID (D1, D2, …) that matches the [decision register](#decision-register) at the end.
+Every network call, permission, dependency or storage choice is a maintainer decision with an ID (D1, D2, …). Where one comes up in the text it is marked **Decision Dn**, or **Approval needed (Dn)** if it has not been decided yet. The [decision register](#decision-register) at the end records each decision's status, date and any conditions. Where the text and the register disagree, the register wins.
 
 The companion document is [threat-model.md](threat-model.md).
 
@@ -58,11 +58,11 @@ Rules for the layout:
 - Rule packs live next to the engine and ship inside each build. They are never fetched at runtime.
 - `apps/desktop` is not created until Stage 2 starts.
 
-> **Approval needed (D1):** core written in TypeScript and compiled to plain JavaScript, with no runtime dependencies.
+> **Decision D1:** core written in TypeScript and compiled to plain JavaScript, with no runtime dependencies.
 >
-> **Approval needed (D2):** development tooling: pnpm workspaces, the TypeScript compiler, esbuild for bundling and Node's built-in `node:test` runner. These are dev-only; none ship to users. Each adds supply-chain surface (see the threat model, section T4).
+> **Decision D2:** development tooling: pnpm workspaces, the TypeScript compiler, esbuild for bundling and Node's built-in `node:test` runner. These are dev-only; none ship to users. Each adds supply-chain surface (see the threat model, section T4).
 >
-> **Approval needed (D3):** where the playground is published. Recommended: build `apps/web` into `ClipTripWire/play/` so it is served at `prashdev.github.io/ClipTripWire/play/` next to the landing page, through the existing gh-pages workflow.
+> **Decision D3:** the playground is built from `apps/web` into `ClipTripWire/play/` and served at `prashdev.github.io/ClipTripWire/play/` next to the landing page, through the existing gh-pages workflow. Condition: it must ship with the strict Content Security Policy in section 6.3 that blocks all outgoing connections, and the build fails if that policy is missing or weakened.
 
 ## 3. Detector core API
 
@@ -161,13 +161,27 @@ interface Span {
 type RemedyKind = "redact" | "defang" | "clean" | "remove-lines";
 ```
 
-A finding **never contains the matched text**. It holds offsets into the text the caller already has. This has three effects:
+A finding **never contains the matched text**. It holds offsets into the text the caller already has, and the UI highlights by slicing that text in memory. `facts` follow the same rule. They may say "passes Luhn check", "41 invisible characters" or "decodes to a PowerShell command", but never quote content.
 
-1. Findings can be logged, counted and put in test reports without copying a secret anywhere. This is the only form of finding that may appear in a log, as rule ID and offsets.
-2. The UI highlights by slicing the original text it already holds in memory.
-3. Error and telemetry paths cannot leak clip content by serialising a finding.
+#### Finding metadata is sensitive
 
-`facts` follow the same rule. They may say "passes Luhn check", "41 invisible characters" or "decodes to a PowerShell command", but never quote content.
+Leaving the text out of a finding is not enough. The metadata reveals content on its own:
+
+- a rule ID says what kind of secret or personal data was on your clipboard;
+- an offset and a length together can give away the exact length of a password, or which line of a config file held the key;
+- a series of findings over time is a record of what you copied, and when.
+
+So everything in a finding, including rule IDs, offsets, lengths, `facts`, counts and per-clip timings, is treated with the same care as clip content:
+
+- **Not logged by default.** Shipped builds contain no logging of findings or any part of them: not to the console, not to a file, not to the Windows event log.
+- **Not stored by default.** No finding, and nothing derived from one, is written to `chrome.storage`, `localStorage`, IndexedDB, cookies, files, the registry or a settings file.
+- **Not in errors.** Errors raised by the engine carry a fixed code, such as `E_BUDGET` or `E_PACK_INVALID`, and nothing else: no rule ID, offset, length or text.
+- **Dropped with the clip.** A surface holds findings only while the warning is on screen, then discards them along with the clip.
+- **Synthetic data is the exception.** Tests and the evaluation runner may record findings in full, because their input is synthetic (section 10).
+
+The one possible exception in shipped builds is an opt-in diagnostic view for reporting false positives. It would be turned on by the user for one session, held in memory only, show rule IDs and timings for the current clip only, and never write anything. Copying its output would be a separate, explicit action that shows exactly what will be copied.
+
+> **Approval needed (D17):** opt-in, memory-only diagnostic view as described above. Recommended: yes, but not before Stage 1 has a false-positive report template that needs it.
 
 Spans are UTF-16 offsets because both JavaScript strings and Windows `CF_UNICODETEXT` are UTF-16, so the desktop app can use them unchanged. The engine guarantees that spans never split a surrogate pair. The UI widens a highlight to whole grapheme clusters when drawing it.
 
@@ -180,6 +194,8 @@ When a surface has the HTML version, it passes it in `html`. The engine extracts
 ## 4. Rule-pack format
 
 Rule packs are JSON. They are data, not code: a rule can choose from a fixed set of matchers and validators built into the engine, but it cannot run its own logic. A contributed rule can therefore be reviewed by reading it, and a bad rule can make the engine produce a wrong finding, but it cannot make the engine do anything else.
+
+The format is closed. Every field, every allowed value and every limit is listed below, and the build rejects anything else (section 4.5).
 
 ```json
 {
@@ -204,6 +220,7 @@ Rule packs are JSON. They are data, not code: a rule can choose from a fixed set
       ],
       "remedies": ["redact", "remove-lines"],
       "sensitive": true,
+      "targets": { "recall": 0.95 },
       "fixtures": {
         "positive": "fixtures/secrets/aws-access-key-id.pos.txt",
         "negative": "fixtures/secrets/aws-access-key-id.neg.txt"
@@ -213,32 +230,102 @@ Rule packs are JSON. They are data, not code: a rule can choose from a fixed set
 }
 ```
 
-### 4.1 Matcher types
+### 4.1 Fields
 
-| `match.type` | What it does | Example rule |
+A pack has exactly four top-level fields: `schema` (the integer `1`), `pack` (lower-case letters and hyphens, at most 32 characters), `version` (semantic version) and `rules` (1 to 200 rules).
+
+Each rule has exactly these fields. Required fields are marked; every other field is optional; no other field is allowed.
+
+| Field | Allowed values |
+| --- | --- |
+| `id` (required) | `category.name`, lower-case ASCII, digits and hyphens, at most 64 characters, unique across all packs |
+| `category` (required) | `command`, `hidden-text`, `secret`, `pii`, `link`, `swap` |
+| `severity` (required) | `info`, `low`, `medium`, `high` |
+| `confidence` (required) | `low`, `medium`, `high` |
+| `title` (required) | Plain text, at most 80 characters |
+| `explanation` (required) | Plain text, at most 400 characters. No markup, no links, no placeholders filled from clip content |
+| `match` (required) | Exactly one matcher, section 4.2 |
+| `validators` | Up to 4 names from the list in section 4.3 |
+| `boost` | Up to 4 entries of `{ "when": "nearby", "rule": <rule id>, "within": 1–2000, "severity": <severity> }` |
+| `remedies` (required) | One or more of `redact`, `defang`, `clean`, `remove-lines` |
+| `sensitive` (required) | `true` or `false`. Must be `true` for `secret` and `pii` |
+| `targets` (required) | `{ "recall": 0–1 }`, section 10.4 |
+| `fixtures` (required) | `{ "positive": <path>, "negative": <path> }`, both inside `packages/core/fixtures/` |
+
+### 4.2 Matcher types
+
+There are exactly four. Each has a closed set of fields and limits.
+
+| `match.type` | Fields | Limits | Example use |
+| --- | --- | --- | --- |
+| `regex` | `pattern`, `flags` | `pattern` at most 512 characters, in the subset in section 4.4. `flags` is `""` or `"i"`; the engine always adds `u` and `g` itself | Key formats, card number shapes |
+| `codepoints` | `ranges`, `minRun` | Up to 64 `[start, end]` pairs of hex code points in U+0000 to U+10FFFF, with `start ≤ end`. `minRun` from 1 to 1000 | Zero-width characters, tag characters, bidi controls |
+| `keywords` | `words`, `caseInsensitive`, `wholeWord` | 1 to 256 words, each 1 to 128 characters; booleans default to `false`. Matched in a single pass over the text | `iex`, `Invoke-Expression`, `-EncodedCommand`, "ignore previous instructions" |
+| `builtin` | `name`, `params` | `name` from the list below; `params` may only contain the keys that detector declares, with the types it declares | See below |
+
+Built-in detectors, each implemented and tested in `packages/core/src/engine/builtins/`:
+
+| `name` | What it finds | `params` |
 | --- | --- | --- |
-| `regex` | A restricted regular expression (see 4.3) | Key formats, card number shapes |
-| `codepoints` | Ranges of Unicode code points, with a minimum run length | Zero-width characters, tag characters, bidi controls |
-| `keywords` | A set of literal tokens, optionally case-insensitive | `iex`, `Invoke-Expression`, `-EncodedCommand` |
-| `builtin` | A named detector implemented in the engine | `shell-pipeline`, `url-lookalike`, `wallet-address`, `html-hidden-text` |
+| `shell-pipeline` | Download piped into a shell or interpreter, after normalising quotes and line continuations | `shells`: subset of `sh`, `bash`, `zsh`, `powershell`, `pwsh`, `cmd`, `python` |
+| `encoded-command` | PowerShell `-EncodedCommand` and similar flags with a base64 argument | none |
+| `tag-text` | Runs of Unicode tag characters, decoded to the text they spell | `minRun`: 1–1000 |
+| `bidi-imbalance` | Bidirectional control characters that are not closed, or that reorder code | none |
+| `mixed-script` | Words or hostnames mixing scripts, such as Latin with Cyrillic | `scope`: `identifiers` or `hostnames` |
+| `url-lookalike` | Punycode hostnames and links whose visible text and target disagree | none |
+| `html-hidden-text` | Text present in `text/html` and absent from `text/plain` (section 3.5) | none |
+| `wallet-address` | Address-shaped strings for a fixed list of currencies, with checksum where one exists | `currencies`: subset of a fixed list |
+| `address-swap` | An address-shaped clip that differs from the previous clip of the same shape (desktop only) | `windowMs`: 1000–120000 |
 
-### 4.2 Validators
+Adding a matcher type or a built-in detector is a code change in `packages/core` with its own review, tests and update to this section. It cannot be done from a rule pack.
 
-Validators run on a candidate match and can reject it or add a `fact`. They are a fixed list in `packages/core/src/validators/`: `luhn`, `iban-mod97`, `min-entropy`, `base64-decodes-to-script`, `domain-is-punycode`, `mixed-script` and so on. Adding a validator is a code change with its own review. Adding a rule that uses existing validators is a data change.
+### 4.3 Validators
 
-### 4.3 Regex restrictions
+Validators run on a candidate match and can reject it or add a `fact`. The complete list, in `packages/core/src/validators/`: `luhn`, `iban-mod97`, `min-entropy`, `base64-decodes-to-script`, `domain-is-punycode`, `not-all-same-char`. Like matchers, a new validator is a code change; using an existing one is a data change.
 
-Rule regexes run on text an attacker may control, so a slow regex is an attack (see threat model T1.5). Pack regexes are restricted to a subset that runs in linear time:
+### 4.4 Regex subset
 
-- no backreferences, lookbehind or nested quantifiers such as `(a+)+`;
-- every quantifier bounded where possible (`{16}`, `{20,64}`) rather than `+` or `*`;
-- `tools/checks/regex-safety` rejects a pack that breaks these rules at build time, and runs each pattern against generated worst-case inputs with a time limit.
+Rule regexes run on text an attacker may control, so a slow regex is an attack (threat model T1.5). Even a pattern that is not exponential can be quadratic: `\w+@` scanned across 256 Ki characters of letters with no `@` does billions of steps. So the subset is defined as an allowlist, chosen so that the work per starting position is bounded by the pattern, not by the input.
 
-### 4.4 Versioning
+Allowed:
+
+- literal characters, and escaped metacharacters such as `\.` and `\(`;
+- character classes `[...]` and `[^...]` with ranges, and the escapes `\d \D \w \W \s \S`;
+- Unicode property escapes `\p{…}` and `\P{…}` for `Script=`, `Script_Extensions=` and `General_Category=` values only;
+- anchors `^`, `$`, `\b`, `\B`;
+- non-capturing groups `(?:…)`, nested at most 3 deep, and alternation `|` with at most 64 branches per group;
+- the quantifiers `?`, `{n}` and `{n,m}`, with `m ≤ 256`;
+- a quantifier on a group only if the group contains no quantifier itself, and only up to `{0,16}`.
+
+Rejected, with no exceptions:
+
+- the unbounded quantifiers `*`, `+` and `{n,}`;
+- capturing groups and named groups;
+- backreferences, lookahead and lookbehind;
+- `.` (write the character class you mean);
+- flags other than `i`;
+- any syntax not in the allowed list, including syntax added to JavaScript in future.
+
+### 4.5 How the build rejects a pack
+
+`tools/checks/rule-packs` runs on every build and in CI, before bundling. It is written for this project and uses no dependencies beyond the D2 toolchain. A pack is rejected, and the build fails with the pack, rule and field named, if any step fails:
+
+1. **Strict JSON.** The file parses as JSON with no duplicate keys.
+2. **Closed schema.** Every field is one listed in 4.1 and 4.2, every enumerated value is in its list, every length, count and range is within its limit. Unknown fields are errors, not warnings.
+3. **Known names.** Every `builtin` name, `params` key, validator, remedy and `boost.rule` refers to something that exists.
+4. **Regex allowlist.** The pattern is parsed by the project's own parser for the subset in 4.4. Anything the parser does not recognise is rejected. It does not ask whether JavaScript accepts the pattern; it asks whether the pattern is inside the subset.
+5. **Compiles.** The pattern compiles with the `u` flag.
+6. **Worst-case timing.** Each pattern runs against generated adversarial inputs at the full-scan size limit (section 9) and must finish within its time limit.
+7. **Fixtures.** Both fixture files exist, pass fixture hygiene (10.2), and the rule's tests pass (10.1).
+8. **Consistency.** `sensitive` is `true` for `secret` and `pii`; IDs are unique across packs.
+
+As a second line of defence, the engine refuses at load any rule whose matcher type, built-in name or validator it does not recognise, and raises `E_PACK_INVALID` instead of skipping it silently.
+
+### 4.6 Versioning
 
 Each pack has a semantic version. A change that can add findings on text that previously had none, or remove them, is a minor version bump and must come with an updated evaluation report (section 10). Packs are bundled at build time. There is no runtime update channel.
 
-> **Approval needed (D4):** no remote rule-pack updates. New rules reach users only through a normal release of each app. The alternative, fetching packs at runtime, is a network call and a way to change behaviour without a release, and is not recommended.
+> **Decision D4:** no remote rule-pack updates. New rules reach users only through a normal release of each app. The alternative, fetching packs at runtime, is a network call and a way to change behaviour without a release, and is not allowed.
 
 ## 5. Explaining, highlighting and offering a safer paste
 
@@ -325,9 +412,11 @@ A diagram is a claim. These checks make it hard to break without noticing:
 | --- | --- |
 | `tools/checks/no-network` scans the built bundles of `packages/core`, the content script and the playground for `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts` and dynamic `import()` of URLs. The build fails on any match outside an allowlist, which is empty today. | A network call added by a contributor or a dependency |
 | Core test harness replaces all network globals with functions that throw | A network call that slipped past the static check |
-| Playground ships with a Content Security Policy in a `<meta>` tag: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'`. GitHub Pages cannot set response headers, so a meta tag is the only option; it does not support `frame-ancestors`. | The browser itself refuses any outbound connection from the page |
+| Playground ships with a Content Security Policy in a `<meta>` tag: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'`. GitHub Pages cannot set response headers, so a meta tag is the only option; it does not support `frame-ancestors`. A build check fails unless this exact policy, or a stricter one, is the first element in `<head>`, before any script or stylesheet (D3) | The browser itself refuses any outbound connection from the page |
+| The no-network check also flags top-level navigation built from page data (`location` assignments, `window.open`, links with computed `href`), which a CSP in a meta tag cannot block | Exfiltration by navigating away with data in the URL |
 | Extension pages (popup, options) use the CSP `default-src 'self'; connect-src 'none'` in the manifest | The same, for extension pages |
-| Canary test: a fixture contains a unique marker string; tests run every surface with debug logging on and fail if the marker appears in any log, error or stored setting | Clip content leaking into logs, errors or storage |
+| Canary test: a fixture contains a unique marker string; tests run every surface and fail if the marker appears in any log, error or stored setting | Clip content leaking into logs, errors or storage |
+| Zero-write test: with default settings, scanning a fixture that trips every rule must produce **no** calls to `console`, `chrome.storage`, `localStorage`, IndexedDB or the desktop settings and log APIs | Finding metadata leaking (section 3.4), which a text marker cannot catch |
 
 The content script runs in the page's origin, so the extension's CSP does not cover it. The static no-network check and the canary test are what protect it.
 
@@ -357,11 +446,32 @@ Not requested, ever, without a separate decision:
 - `tabs`, `history`, `webRequest`, `cookies`, `downloads`, `nativeMessaging`.
 - `storage.sync`. It syncs settings through your Google account. Settings use `chrome.storage.local` only.
 
-> **Approval needed (D5):** permission model. Recommended: `storage`, `activeTab`, `scripting`, and optional per-site host permissions granted at runtime. The alternative, a content script on all sites from install, would protect more pastes by default but shows the broadest warning Chrome has and makes a compromised update far more damaging (threat model T3).
+> **Decision D5:** permission model: `storage`, `activeTab`, `scripting`, and optional per-site host permissions granted at runtime, subject to the prototype check in section 7.3. The alternative, a content script on all sites from install, would protect more pastes by default but shows the broadest warning Chrome has and makes a compromised update far more damaging (threat model T3).
 >
-> **Approval needed (D6):** extension settings stored in `chrome.storage.local`: enabled rules, per-site switches, severity preferences. No clip content, no history.
+> **Decision D6:** extension settings stored in `chrome.storage.local`: enabled rules, per-site switches, severity preferences. No clip content, no history.
 
-### 7.3 Other extension rules
+### 7.3 Prototype check before Stage 1 is built
+
+The design above depends on assumptions about Chrome that have not been tested. Before any extension code is written for release, a throwaway prototype must show that the minimum permission model (D5) can intercept a paste before it reaches the page. The prototype lives on a separate branch, is never published, and uses only local test pages and synthetic fixtures.
+
+Set-up: a manifest with only `storage`, `activeTab`, `scripting` and optional host permissions. Host access is granted at runtime with `chrome.permissions.request` for a local test origin. The content script is registered with `chrome.scripting.registerContentScripts` at `document_start` in the isolated world, and adds a capture-phase `paste` listener on `window`.
+
+| # | Question | Pass condition |
+| --- | --- | --- |
+| P1 | Does the listener run before the page's own paste listeners, including one the page registers on `window` in capture phase from an inline script in `<head>`? | Ours runs first in every case tested |
+| P2 | Is the pasted text readable from `event.clipboardData` without `clipboardRead`? | Yes, for both `text/plain` and `text/html` |
+| P3 | Does `preventDefault()` stop the text landing in `<input>`, `<textarea>`, `contenteditable`, an input inside an open shadow root, and at least two common code and rich-text editors? | Nothing is inserted in any of them; editors that fail are listed by name |
+| P4 | Do keyboard paste, the context-menu Paste and "Paste as plain text" all fire the listener? | All three |
+| P5 | Does it work in same-origin iframes, cross-origin iframes the user has granted, and `about:blank` or `srcdoc` frames? | Behaviour recorded for each; gaps listed |
+| P6 | After the user chooses, does re-inserting text with `setRangeText` or `execCommand("insertText")` fire `input` events that frameworks such as React notice? | The page's state updates as if the user had pasted |
+| P7 | When access is granted on a tab that is already open, does protection start without a reload? | Recorded; if a reload is needed, the UI must say so |
+| P8 | With `activeTab` only (no host permission), does clicking the toolbar button and injecting a listener protect the next paste in that tab? | Recorded, including when the grant expires |
+| P9 | Does the registered script survive a browser restart and an extension update? | Yes |
+| P10 | How long does a synchronous scan take inside the handler for fixtures of 1 KB, 64 KB and 256 KB? | Within the budget in section 9, or the budget is revised |
+
+The results, including failures, are written up in `docs/prototypes/extension-paste.md`. If P1 to P3 fail, Stage 1 does not proceed with this design. The permission model goes back to the maintainer as a new decision rather than being widened quietly.
+
+### 7.4 Other extension rules
 
 - The warning UI lives in a closed shadow root, so page styles cannot break it and page scripts cannot read it through `element.shadowRoot`.
 - Clip content is never written to the DOM outside that shadow root, never put in an attribute and never sent with `postMessage`.
@@ -393,13 +503,31 @@ To be decided at the start of Stage 2, with a written comparison of binary size,
 - Tauri, running core in a hidden WebView2 window;
 - .NET, with an embedded JavaScript engine.
 
-> **Approval needed (D7):** desktop shell and runtime. Recommended: defer until Stage 2. Keeping core free of DOM and Node.js APIs preserves all three options.
+> **Decision D7:** desktop shell and runtime are chosen at Stage 2. Condition: the written comparison (size, memory, startup time, auditability, and how each handles the clipboard formats in 8.1) is finished and reviewed before Stage 2 starts. Keeping core free of DOM and Node.js APIs preserves all three options until then.
 >
-> **Approval needed (D8):** desktop clip history. Recommended: off by default. When turned on, kept in memory only for the first release, with sensitive clips excluded. Writing history to disk, which would need encryption at rest such as Windows DPAPI, is a separate later decision.
+> **Decision D8:** desktop clip history is off by default. When turned on, it is kept in memory only for the first release, with sensitive clips excluded. Writing history to disk, which would need encryption at rest such as Windows DPAPI, is a separate later decision.
 >
-> **Approval needed (D9):** desktop update checks. Recommended: none in the first desktop release. Users update by downloading from GitHub Releases. If added later, it would be opt-in and send only the app version to the GitHub Releases API.
+> **Decision D9:** no update checks in the first desktop release. Users update by downloading from GitHub Releases. If update checks are proposed later, they would be opt-in, send only the app version, and need a new decision. Condition: document how users learn about security fixes (section 8.4).
 >
-> **Approval needed (D10):** Windows code signing. An unsigned installer triggers SmartScreen warnings and is easier to tamper with. Signing needs a certificate or a signing service, with an ongoing cost.
+> **Decision D10:** the desktop app is signed before its first public release. Condition: no spending commitment yet. Free routes for open-source projects, for example the SignPath Foundation programme, are evaluated alongside paid certificates and signing services, and any cost comes back as a separate decision.
+
+### 8.4 How users learn about security fixes
+
+With no update checks (D9), nothing in ClipTripwire contacts a server to say a fix is available. Fixes reach users this way instead:
+
+| Surface | How a fix arrives | How users hear about it |
+| --- | --- | --- |
+| Playground | Every page load fetches the current version from GitHub Pages | Nothing to do |
+| Chrome extension | The Chrome Web Store updates installed extensions automatically | The release notes and advisory below |
+| Desktop app | The user downloads the new version | The channels below, plus the in-app reminder |
+
+Channels, set up before the first release of each surface:
+
+- **GitHub Security Advisories** on the repository for every security fix, with the affected versions, what to do and the CVE where one is assigned. This is the main channel.
+- **GitHub Releases**, with security fixes listed first and labelled as security fixes.
+- **Watching the repository.** SECURITY.md explains how to watch for releases and security advisories only (Watch, then Custom). GitHub sends the notifications; ClipTripwire never learns who is watching.
+- **The landing page**, which will carry a short notice for any fix rated high or critical. This is a website change and will be proposed separately when the first release exists.
+- **In the desktop app**, an About panel shows the version, build date and the address of the releases page, as static text. When the build is more than 90 days old by the device's own clock, the tray menu shows "This version is over 3 months old: check for security fixes". This needs no network access.
 
 ## 9. Performance limits
 
@@ -418,7 +546,7 @@ Design points:
 
 - Rules run cheapest first: code-point scans, then keywords, then regexes, then validators. If the budget runs out, the cheap checks with the highest value have already run.
 - The playground runs the engine in a Web Worker so the page never freezes and a runaway scan can be stopped with `terminate()`.
-- The extension cannot easily start a Worker from a content script, because the page's origin applies. So it relies on the regex restrictions (section 4.3), the size caps and the time budget checks between rules. Within a single rule, linear-time regexes are what keep it bounded.
+- The extension cannot easily start a Worker from a content script, because the page's origin applies. So it relies on the regex subset (section 4.4), the size caps and the time budget checks between rules. Within a single rule, linear-time regexes are what keep it bounded.
 - A padded clip, with a payload after the full-scan limit, is reported as `partial`, never as clean. The command and invisible-character checks still cover the whole clip up to the hard limit.
 
 ## 10. Testing and evaluation
@@ -447,7 +575,7 @@ A pack that adds a rule without both fixtures fails the build.
 - has a UK National Insurance number without the reserved `QQ` prefix;
 - has a secret-shaped string that is not a vendor-documented example, or that is not assembled at test time from parts. Assembly is used for formats that would trip GitHub push protection; the file says so in a comment.
 
-> **Approval needed (D11):** run an open-source secret scanner (for example gitleaks) in CI over the whole repository, pinned to a specific version, as a second line of defence against a real secret being committed. It is a CI-only dependency and never ships to users.
+> **Decision D11:** run an open-source secret scanner (for example gitleaks) in CI over the whole repository, pinned to a specific version, as a second line of defence against a real secret being committed. It is a CI-only dependency and never ships to users.
 
 ### 10.3 Evaluation corpus
 
@@ -469,19 +597,35 @@ Nothing goes into the corpus from the open web. Scraped code can carry real secr
 
 The report is committed with each pack version change, so reviewers can see the effect of a rule change in the diff.
 
+#### Targets
+
+Every rule declares a recall target in its `targets.recall` field (section 4.1). Until Stage 0 produces real numbers, the defaults by severity are:
+
+| Rule severity | Recall target on that rule's risky clips |
+| --- | --- |
+| high | 0.95 |
+| medium | 0.90 |
+| low | 0.80 |
+| info | none |
+
+A rule may set a lower target if its pull request explains why. The report shows each rule's measured recall next to its target.
+
+The false-positive budget across the benign corpus is at most 1 high-severity finding and at most 5 findings of any severity per 1,000 benign clips.
+
 CI fails if:
 
 - any risky clip that used to be caught is no longer caught, unless the change says why;
-- the high-severity false-positive rate on the benign corpus goes over the budget.
+- a rule's measured recall falls below its target;
+- the false-positive rate on the benign corpus goes over the budget.
 
-> **Approval needed (D12):** the initial false-positive budget. Recommended starting point: at most 1 high-severity finding and at most 5 findings of any severity per 1,000 benign clips. Revisit at the end of Stage 0 with real numbers.
+> **Decision D12:** the false-positive budget and recall targets above are **targets, not claims**. They measure the rules against a corpus written by the same people who wrote the rules, so they say nothing reliable about real-world accuracy. They are revisited at the end of Stage 0 with real numbers. No figure from the evaluation report may appear on the website, in the README or in a store listing as a statement of how accurate ClipTripwire is.
 
-A low false-positive rate on our own corpus does not prove a low rate in real use, because the corpus is written by the same people who wrote the rules. Stage 1 adds an issue template for reporting false positives with a synthetic reproduction, and reported cases go into the benign corpus.
+Stage 1 adds an issue template for reporting false positives with a synthetic reproduction, and reported cases go into the benign corpus.
 
 ### 10.5 Other tests
 
 - **Fuzzing:** random and adversarial strings, including very long runs, deep nesting, unpaired surrogates and every invisible code point, checked for crashes, time-budget breaches and out-of-bounds spans.
-- **No-network and canary tests:** see section 6.3.
+- **No-network, canary and zero-write tests:** see section 6.3.
 - **Extension end-to-end:** a headless browser test that pastes synthetic fixtures into local test pages, with `<input>`, `<textarea>` and `contenteditable`, and checks that the paste is paused, the masked highlight shows, and each choice inserts the right text.
 
 ## 11. Network, permission, dependency and storage inventory
@@ -492,12 +636,12 @@ Everything ClipTripwire does or might do that crosses the device boundary, asks 
 
 | Call | Status | Carries clip content? |
 | --- | --- | --- |
-| Loading the landing page and playground from GitHub Pages | Exists for the landing page; playground pending D3 | No |
+| Loading the landing page and playground from GitHub Pages | Landing page live; playground approved (D3) | No |
 | Chrome Web Store extension updates | Inherent to the store | No |
-| Desktop update check | Not planned (D9) | No |
+| Desktop update check | Not in the first release (D9) | No |
 | Send-to-device transfer or relay | Stage 3, separate design and approval | Yes, end-to-end encrypted |
-| Remote rule-pack updates | Not recommended (D4) | No |
-| Crash reporting or usage counts | Not recommended (D13) | Must not |
+| Remote rule-pack updates | Not allowed (D4) | No |
+| Crash reporting or usage counts | Not allowed (D13) | Must not |
 | Link reputation or secret-validity lookups | **Never.** Would send clip content off the device | — |
 
 ### Permissions
@@ -517,24 +661,29 @@ Runtime: none in `packages/core` (D1). Dev and CI: pnpm, TypeScript, esbuild, `n
 | Desktop settings | A local settings file in the user's profile | No |
 | Desktop clip history | Off by default; memory only when on (D8) | Yes, excluding sensitive clips |
 | Previous clip for swap detection | Memory only, 60 seconds | Yes, never on disk |
+| Findings and their metadata (rule IDs, offsets, lengths, facts) | Memory only, while the warning is on screen | Treated as content (section 3.4); never logged or stored by default |
+| Diagnostic view, if approved (D17) | Memory only, one session, opt-in | Rule IDs and timings for the current clip only |
 
 ## Decision register
 
-| ID | Decision | Recommendation |
-| --- | --- | --- |
-| D1 | Core language and runtime dependencies | TypeScript compiled to plain ES2022; zero runtime dependencies |
-| D2 | Dev tooling | pnpm, TypeScript, esbuild, `node:test` |
-| D3 | Playground hosting | Build into `ClipTripWire/play/` on the existing GitHub Pages site |
-| D4 | Remote rule-pack updates | No; ship packs only with releases |
-| D5 | Extension permissions | `storage`, `activeTab`, `scripting`, optional per-site host permissions; no `clipboardRead` |
-| D6 | Extension settings storage | `chrome.storage.local` only; never `storage.sync` |
-| D7 | Desktop shell and runtime | Defer to Stage 2 with a written comparison |
-| D8 | Desktop clip history | Off by default; memory only when on; disk later and separately |
-| D9 | Desktop update checks | None in the first desktop release |
-| D10 | Windows code signing | Get a signing route in place before the first public desktop release |
-| D11 | Secret scanner in CI | Yes, pinned version, CI only |
-| D12 | False-positive budget | ≤1 high-severity and ≤5 total per 1,000 benign clips, revisited after Stage 0 |
-| D13 | Crash reporting and telemetry | None |
-| D14 | Pin GitHub Actions to commit SHAs (see threat model T4) | Yes, including the existing Pages workflow |
-| D15 | Account and repository protection (threat model T4) | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` |
-| D16 | Reproducible builds and attestations (threat model T4) | Yes, hashes and GitHub artifact attestations for every release |
+Statuses: **Approved**, **Approved with conditions** (the conditions are binding), **Pending** (not decided; do not build) and **Implemented**. Dates are when the status last changed.
+
+| ID | Decision | Status | Date | Conditions and notes |
+| --- | --- | --- | --- | --- |
+| D1 | Core in TypeScript, compiled to plain ES2022, with no runtime dependencies | Approved | 2026-12-19 | |
+| D2 | Dev tooling: pnpm, TypeScript, esbuild, `node:test` | Approved | 2026-12-19 | |
+| D3 | Playground built into `ClipTripWire/play/` on the existing GitHub Pages site | Approved with conditions | 2026-12-19 | Strict CSP blocking all outgoing connections; build fails if it is missing or weakened (section 6.3) |
+| D4 | No remote rule-pack updates; packs ship only with releases | Approved | 2026-12-19 | |
+| D5 | Extension permissions: `storage`, `activeTab`, `scripting`, optional per-site host permissions; no `clipboardRead` | Approved | 2026-12-19 | Prototype check (section 7.3) must pass P1–P3 before Stage 1 extension work |
+| D6 | Extension settings in `chrome.storage.local` only; never `storage.sync` | Approved | 2026-12-19 | |
+| D7 | Desktop shell and runtime chosen at Stage 2 | Approved with conditions | 2026-12-19 | Written comparison finished and reviewed before Stage 2 starts |
+| D8 | Desktop clip history off by default; memory only when on | Approved | 2026-12-19 | Writing history to disk needs a new decision |
+| D9 | No desktop update checks in the first release | Approved with conditions | 2026-12-19 | Document how users learn about security fixes (section 8.4, SECURITY.md) |
+| D10 | Windows code signing before the first public desktop release | Approved with conditions | 2026-12-19 | No spending commitment yet; any cost is a separate decision |
+| D11 | Secret scanner in CI, pinned version, CI only | Approved | 2026-12-19 | |
+| D12 | False-positive budget and per-rule recall targets | Approved with conditions | 2026-12-19 | Targets, not proven claims; never published as accuracy figures; recall targets per rule (section 10.4) |
+| D13 | No crash reporting or telemetry | Approved | 2026-12-19 | |
+| D14 | Pin GitHub Actions to full commit SHAs and minimise workflow permissions | Approved | 2026-12-19 | Starts with the existing Pages workflow |
+| D15 | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` | Approved | 2026-12-19 | Account settings; the maintainer applies them |
+| D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
+| D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |

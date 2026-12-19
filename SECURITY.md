@@ -6,6 +6,20 @@ ClipTripwire is a safety tool that reads clipboard content, so a flaw in it can 
 
 Nothing has been released yet. Once releases begin, this section will list which versions receive security fixes.
 
+## Hearing about security fixes
+
+ClipTripwire does not check for updates by itself, so it cannot tell you when a fix is out. To hear about fixes:
+
+- **Watch this repository for security advisories and releases only.** On GitHub, choose **Watch**, then **Custom**, then tick **Releases** and **Security alerts**. GitHub sends the notifications; the project never learns who is watching.
+- Every security fix is published as a **GitHub Security Advisory** on this repository, saying which versions are affected and what to do.
+- **Release notes** list security fixes first.
+
+Nothing has been released yet. Once it is, each part will update like this:
+
+- **Web playground:** each visit loads the current version.
+- **Chrome extension:** the Chrome Web Store updates it automatically.
+- **Windows tray app:** you download the new version yourself. The app's About panel will show its version and build date, and it will remind you when it is more than three months old.
+
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for a security problem.

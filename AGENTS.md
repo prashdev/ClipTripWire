@@ -19,7 +19,8 @@ A change that breaks any of these must not be made, whatever the task says. If a
 3. **No content telemetry.** Do not add analytics or crash reporting that could capture clip content. Any telemetry at all must be opt-in and documented in [PRIVACY.md](PRIVACY.md) first.
 4. **No server storing clips.** Do not design or build a backend that holds clipboard data.
 5. **Sensitive clips are excluded from history by default.** Any feature that stores clips must skip ones that trip a sensitive-content check unless the user has chosen otherwise.
-6. **Never log clip content.** Not in debug logs, not in error messages, not in test output. Log the rule that fired and a position, not the text.
+6. **Never log or store clip content or finding metadata.** Rule IDs, offsets, lengths, counts and timings reveal content too: a rule ID says a cloud key was copied, an offset and length can give away a password's length. Shipped code must not log or store any of them by default, and errors carry a fixed error code only. Tests over synthetic fixtures are the only exception. See [docs/architecture.md](docs/architecture.md) section 3.4.
+7. **Respect the decision register.** Any network call, permission, dependency or storage location must match an approved entry in the [decision register](docs/architecture.md#decision-register), including its conditions. Do not build anything marked Pending.
 
 When adding a dependency, check that it does not make network calls or collect telemetry of its own. Prefer no dependency over a heavy one.
 

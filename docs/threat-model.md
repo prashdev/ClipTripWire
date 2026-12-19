@@ -86,9 +86,10 @@ This is the threat ClipTripwire exists for. It also includes content designed to
 
 | Attack | Mitigation |
 | --- | --- |
-| **Regex denial of service:** text crafted to make a rule's regex take exponential time, freezing the page at paste time | Restricted linear-time regex subset enforced at build time; worst-case input tests (arch 4.3); time budgets; Web Worker with `terminate()` in the playground (arch 9) |
+| **Regex denial of service:** text crafted to make a rule's regex take exponential or quadratic time, freezing the page at paste time | Allowlisted regex subset with only bounded quantifiers, enforced by the project's own parser at build time, plus worst-case timing tests (arch 4.4, 4.5); time budgets; Web Worker with `terminate()` in the playground (arch 9) |
+| **A hostile rule pack:** a contributed pack that tries to smuggle in behaviour | Packs are data with a closed schema; unknown fields, matcher types, built-ins and validators fail the build, and the engine refuses them at load (arch 4.5) |
 | **Oversized clips:** megabytes of text to exhaust memory or time, or padding to push a payload past the scan limit | Size caps; a partial scan is reported as `partial`, never clean; cheap checks run over the whole clip (arch 9) |
-| **Markup injection into the warning UI:** a clip containing HTML or script that ends up rendered | The UI renders clip text only through text nodes, never `innerHTML`, and stays inside a closed shadow root (arch 7.3). A lint rule bans `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in UI code |
+| **Markup injection into the warning UI:** a clip containing HTML or script that ends up rendered | The UI renders clip text only through text nodes, never `innerHTML`, and stays inside a closed shadow root (arch 7.4). A lint rule bans `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in UI code |
 | **Malformed Unicode:** unpaired surrogates and huge combining sequences, meant to crash the engine or misplace highlights | Fuzz tests over every invisible code point and malformed sequence; span invariants checked in tests (arch 10.5) |
 | **Evasion:** splitting a command over lines, base64 or other encoding, unusual quoting | Shell tokeniser normalises quoting and line continuations; `base64-decodes-to-script` validator; evasion cases in the risky corpus (arch 10.3). Recorded as an ongoing gap, not a solved problem |
 
@@ -100,8 +101,9 @@ A clipboard safety tool that leaks clips is worse than none. Every route by whic
 
 | Route | Mitigation | Residual |
 | --- | --- | --- |
-| **Logs** | Findings hold offsets, not content (arch 3.4). The rule in AGENTS.md: log rule IDs and positions only. Canary test fails the build if a marker from a fixture appears in any log (arch 6.3) | A future contributor logs `text` directly. The canary test is there to catch that |
-| **Error messages and stack traces** | Errors raised inside the engine carry rule ID and offset only. Each surface catches errors at its boundary and drops the input before reporting. Chrome keeps extension errors on its `chrome://extensions` errors page, so this matters even without telemetry | An error thrown by the browser or JavaScript engine itself might include a string we passed in. The boundary catch reduces but does not remove this |
+| **Logs** | Shipped builds log nothing about clips or findings (arch 3.4). Canary test fails the build if a marker from a fixture appears in any log; zero-write test fails it if scanning causes any log call at all (arch 6.3) | A future contributor adds logging. The two tests are there to catch that |
+| **Finding metadata** (rule IDs, offsets, lengths, counts, timings) | Treated as clip content: not logged, not stored, not put in errors, dropped when the warning closes (arch 3.4). The only proposed exception is an opt-in, memory-only diagnostic view, which is pending (D17) | Metadata reveals more than it seems: a rule ID says a cloud key was copied, an offset and length can give away a password's length. This is why it is not treated as safe to log |
+| **Error messages and stack traces** | Errors raised inside the engine carry a fixed error code only, with no rule ID, offset, length or text. Each surface catches errors at its boundary and drops the input before reporting. Chrome keeps extension errors on its `chrome://extensions` errors page, so this matters even without telemetry | An error thrown by the browser or JavaScript engine itself might include a string we passed in. The boundary catch reduces but does not remove this |
 | **ClipTripwire history** | No history in the playground or extension. Desktop history off by default; sensitive clips excluded; memory only when on (D8) | A user turns history on and keeps a sensitive clip deliberately. That is their choice |
 | **Windows clipboard history and cloud clipboard** | When ClipTripwire writes a sensitive clip back, it sets `CanIncludeInClipboardHistory = 0` and `CanUploadToCloudClipboard = 0` (arch 8.2) | Windows records the **original** copy before ClipTripwire sees it. We can offer to clear Windows clipboard history, but cannot stop the first recording |
 | **Settings storage** | Settings hold rule IDs and site switches only. `chrome.storage.local`, never `storage.sync` (D6). Canary test covers storage | — |
@@ -121,6 +123,7 @@ A clipboard safety tool that leaks clips is worse than none. Every route by whic
 
 **Mitigations.**
 - **Least privilege by default.** Host permissions are optional and granted per site at runtime (D5). A malicious update only reaches the sites a user has enabled.
+- **Tested before it is relied on.** A prototype must show that this minimum permission set can actually intercept a paste before it lands (arch 7.3). If it cannot, the permission model returns to the maintainer as a new decision instead of being widened quietly, because widening it is exactly what makes T3.1 worse.
 - **Chrome re-prompts on new permissions.** An update that adds permissions with a warning is disabled until the user accepts it. Keeping the install-time permission set small makes any escalation visible.
 - **No remote code.** Manifest V3 forbids it and the CSP blocks it, so behaviour cannot change without a published update.
 - **Release integrity**, section 5: reproducible builds, published hashes, protected accounts.
@@ -132,7 +135,7 @@ A clipboard safety tool that leaks clips is worse than none. Every route by whic
 | Attack | Mitigation | Residual |
 | --- | --- | --- |
 | Page registers its own paste listener to see the clip first | The content script registers at `document_start` in the capture phase on `window`, before page scripts run | The page receives whatever is finally pasted; that is by design |
-| Page reads the warning UI to learn the clip | Closed shadow root; clip text never put in light DOM, attributes or `postMessage` (arch 7.3) | The page receives the clip if you paste it anyway |
+| Page reads the warning UI to learn the clip | Closed shadow root; clip text never put in light DOM, attributes or `postMessage` (arch 7.4) | The page receives the clip if you paste it anyway |
 | Page **draws a fake ClipTripwire warning** to talk you into "Paste anyway", or into something worse | Our UI never asks for anything except a choice about the paste in front of you: no passwords, no downloads, no links to follow. The toolbar icon badge confirms a real warning | Users may not check the badge. Documentation will say "ClipTripwire never asks you to type, download or run anything" |
 | Page detects that ClipTripwire is installed | Little to gain beyond fingerprinting; we do not expose web-accessible resources unless needed | Presence can probably be inferred from paste timing. Accepted |
 
@@ -153,8 +156,8 @@ ClipTripwire's value depends on people trusting the build they run. Every link f
 | **The repository** | Account takeover, or a malicious pull request merged without review | Two-factor authentication on maintainer accounts; branch protection on `main` requiring review; required status checks, including the no-network, canary, fixture and regex checks (D15) | Recommended |
 | **Rule-pack contributions** | A rule that quietly stops matching something important, or matches so broadly it trains users to click through | Packs are data, not code (arch 4); every rule change needs fixtures and an evaluation report diff showing recall and false-positive effects (arch 10.4) | Planned |
 | **AI-generated contributions** | An agent adds a network call, logs content or uses real-looking data | AGENTS.md and CLAUDE.md rules; the same automated checks apply to every contribution, whoever or whatever wrote it | In place (docs); checks planned |
-| **Build output** | What we ship differs from the source | Reproducible builds for core, playground and extension; SHA-256 hashes and GitHub artifact attestations (build provenance) published with each release, so anyone can check a download against the workflow that built it (D16) | Planned |
-| **GitHub Pages site** | The playground is replaced by a version that sends clips away | Served from `gh-pages`, written only by the workflow from `main`; branch protection on `main`; CSP `connect-src 'none'` in the page (arch 6.3), so injected script cannot connect out unless the CSP is also changed, which shows in the diff | Partly in place |
+| **Build output** | What we ship differs from the source | SHA-256 hashes and GitHub artifact attestations (signed build records) published with each release, so anyone can check a download against the workflow that built it. Reproducible builds for core, playground and extension, so the check can also be made by rebuilding (D16). Per D16, this must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and its release notes say so | Planned |
+| **GitHub Pages site** | The playground is replaced by a version that sends clips away | Served from `gh-pages`, written only by the workflow from `main`; branch protection on `main`; strict CSP with `connect-src 'none'` in the page, checked at build time (arch 6.3, D3), so injected script cannot connect out unless the CSP is also changed, which shows in the diff. A CSP in a meta tag cannot stop top-level navigation, so injected script could still leave the page with data in a URL; the no-network check flags navigation built from page data, but a compromised repository could remove that check too | Partly in place |
 | **Chrome Web Store account** | Malicious update published directly | Two-factor authentication; uploads only of the attested build artefact; the store listing links to the published hash (D15, D16) | Planned |
 | **Windows installer** | Tampered installer, or users trained to click through SmartScreen | Code signing before the first public desktop release (D10); hashes and attestations as above | Stage 2 |
 
@@ -168,8 +171,9 @@ The most likely way ClipTripwire hurts someone is not by leaking anything. It is
 - **Never say "safe".** The UI wording for no findings is "No rule matched", followed by what was checked. This is a project rule (README, AGENTS.md).
 - **A partial scan is never shown as clean.** `status: "partial"` or `"skipped"` is always shown with what was not checked (arch 3.3, 9).
 - **Show coverage.** The playground lists every rule that ran. The extension and desktop app show it on request.
-- **Publish known gaps.** Each release's evaluation report lists recall per category, and a "known misses" section with synthetic examples of things the rules do not catch yet.
-- **Measure, do not assume.** Recall and false-positive rate are measured on every pack change (arch 10.4).
+- **Publish known gaps.** Each release's evaluation report lists measured recall against each rule's target, and a "known misses" section with synthetic examples of things the rules do not catch yet.
+- **Measure, do not assume.** Recall and false-positive rate are measured on every pack change, and CI fails if a rule falls below its recall target (arch 10.4).
+- **Targets are not claims.** Recall targets and the false-positive budget describe our own synthetic corpus, written by the people who wrote the rules. They are never published as accuracy figures on the website, in the README or in a store listing (D12). Quoting them that way would itself create the false confidence this section is about.
 - **Say what it is not**, on the website, in the README and in the app (section 8).
 
 ### False positives are a security problem too
@@ -210,13 +214,7 @@ These are outside what ClipTripwire can do. We state them on the website, in the
 
 ## 9. Decisions raised by this document
 
-These extend the [decision register](architecture.md#decision-register):
-
-| ID | Decision | Recommendation |
-| --- | --- | --- |
-| D14 | Pin GitHub Actions to commit SHAs | Yes, starting with the existing Pages workflow |
-| D15 | Account and repository protection | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` with required reviews and checks |
-| D16 | Reproducible builds and attestations | Yes, for every release: hashes and GitHub artifact attestations |
+This document raised D14 (pin GitHub Actions), D15 (account and repository protection) and D16 (reproducible builds and signed build records), and the finding-metadata rules raised D17 (diagnostic view). Their status, date and conditions are kept in one place only: the [decision register](architecture.md#decision-register).
 
 ## 10. Review
 
