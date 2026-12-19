@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Playground · ClipTripwire</title>
-<meta name="description" content="Paste text and see which ClipTripwire secrets rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
+<meta name="description" content="Paste text and see which ClipTripwire secrets and command rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://prashdev.github.io/ClipTripWire/play/">
@@ -35,7 +35,7 @@
 <main id="main">
   <div class="wrap">
     <div class="intro-block">
-      <span class="tagline">Playground · pre-alpha · secrets rules only</span>
+      <span class="tagline">Playground · pre-alpha · secrets and command rules</span>
       <h1>Check it before you <em>paste it.</em></h1>
       <p class="lede">Paste or type below. The text is checked in this tab by the detector ClipTripwire is being built on. The page's security policy forbids it from connecting anywhere, so what you paste has nowhere to go.</p>
     </div>
@@ -45,6 +45,8 @@
       <button type="button" class="chip" data-sample="secret-in-log">Secret in a log</button>
       <button type="button" class="chip" data-sample="clean-text">Clean text</button>
       <button type="button" class="chip" data-sample="near-miss">Near miss</button>
+      <button type="button" class="chip" data-sample="fake-check">Fake check page</button>
+      <button type="button" class="chip" data-sample="everyday-commands">Everyday commands</button>
       <p id="sample-note" class="sample-note" aria-live="polite"></p>
     </div>
 
@@ -95,10 +97,11 @@
       <div>
         <h2>What it checks</h2>
         <p>Nineteen secrets rules: API keys and tokens from GitHub, GitLab, Slack, Stripe, Google, OpenAI, Anthropic, npm, SendGrid and AWS; private keys; JSON Web Tokens; passwords in web addresses, config files and connection strings; and long random values given names like <code>token</code> or <code>api_key</code>.</p>
+        <p>Ten command rules: a download piped straight into a shell or into PowerShell; PowerShell started with its window hidden or with its command encoded in base64; a command dressed up with a reassuring comment, as on fake "verify you are human" pages; turning off Defender, the firewall or PowerShell's script checks; and deletes or disk formats aimed at the whole system or your home folder.</p>
       </div>
       <div>
         <h2>What it does not</h2>
-        <p>Commands, hidden characters, lookalike links and personal details are not in the playground yet. "No rule matched" means none of the nineteen fired. It does not mean the text is fine to share. A rule can also fire on something harmless, such as a sample token from documentation.</p>
+        <p>Hidden characters, lookalike links and personal details are not in the playground yet. "No rule matched" means none of the twenty-nine fired. It does not mean the text is fine to share or to run. A rule can also fire on something harmless, such as a sample token from documentation or an installer you meant to run. The redacted copy replaces secrets only and leaves commands as they are.</p>
       </div>
       <div>
         <h2>Where your text goes</h2>

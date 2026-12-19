@@ -24,9 +24,12 @@ export function maskSpan(value) {
     return `${visible}${BULLETS} (${plural(chars.length, "character", "characters")})`;
 }
 export function segments(text, findings, reveal) {
+    const fits = (span) => !!span && span.start >= 0 && span.end <= text.length && span.start < span.end;
+    const sensitive = findings.flatMap((f) => (f.sensitive && fits(f.spans[0]) ? [f.spans[0]] : []));
+    const cutsSensitive = (span) => sensitive.some((s) => s.start < span.end && span.start < s.end && (s.start < span.start || s.end > span.end));
     const marks = findings
         .map((f, index) => ({ f, index, span: f.spans[0] }))
-        .filter((m) => m.span && m.span.start >= 0 && m.span.end <= text.length && m.span.start < m.span.end)
+        .filter((m) => fits(m.span) && (m.f.sensitive || !cutsSensitive(m.span)))
         .sort((a, b) => (a.span?.start ?? 0) - (b.span?.start ?? 0));
     const out = [];
     let cursor = 0;
@@ -35,9 +38,24 @@ export function segments(text, findings, reveal) {
             continue;
         if (span.start > cursor)
             out.push({ kind: "text", text: text.slice(cursor, span.start) });
-        const matched = text.slice(span.start, span.end);
-        const masked = f.sensitive && !reveal;
-        out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
+        if (f.sensitive || reveal) {
+            const matched = text.slice(span.start, span.end);
+            const masked = f.sensitive && !reveal;
+            out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
+        }
+        else {
+            const inside = sensitive.filter((s) => s.start >= span.start && s.end <= span.end).sort((a, b) => a.start - b.start);
+            let display = "";
+            let at = span.start;
+            for (const s of inside) {
+                if (s.start < at)
+                    continue;
+                display += text.slice(at, s.start) + maskSpan(text.slice(s.start, s.end));
+                at = s.end;
+            }
+            display += text.slice(at, span.end);
+            out.push({ kind: "mark", index, display, masked: inside.length > 0, severity: f.severity });
+        }
         cursor = span.end;
     }
     if (cursor < text.length || out.length === 0)
@@ -58,7 +76,7 @@ function resultStatus(result, ruleCount) {
     if (result.status === "partial") {
         const parts = [];
         if (charsScanned < charsTotal) {
-            parts.push(`Only the first ${n(charsScanned)} of ${n(charsTotal)} characters were checked. A secret after that point would not be found.`);
+            parts.push(`Only the first ${n(charsScanned)} of ${n(charsTotal)} characters were checked. Anything after that point was not checked.`);
         }
         const outOfTime = rulesSkipped.filter((r) => r.reason === "budget").length;
         if (outOfTime > 0) {
@@ -71,13 +89,13 @@ function resultStatus(result, ruleCount) {
         return {
             tone: "complete",
             label: "Fully checked",
-            detail: `No rule matched. All ${n(ruleCount)} secrets rules ran over the whole text. They look for specific formats, so anything they do not know about would not be found.`,
+            detail: `No rule matched. All ${n(ruleCount)} rules ran over the whole text. They look for specific formats and command shapes, so anything they do not know about would not be found.`,
         };
     }
     return {
         tone: "complete",
         label: "Fully checked",
-        detail: `${plural(found, "finding", "findings")}. All ${n(ruleCount)} secrets rules ran over the whole text.`,
+        detail: `${plural(found, "finding", "findings")}. All ${n(ruleCount)} rules ran over the whole text.`,
     };
 }
 export function statusView(state) {

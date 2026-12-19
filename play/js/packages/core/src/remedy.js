@@ -1,18 +1,17 @@
 import { CoreError } from "./errors.js";
 import { scan } from "./scan.js";
+import { defangChanges } from "./defang.js";
 export function applyRemedy(text, findings, remedy, options = {}) {
-    if (remedy !== "redact")
+    if (remedy !== "redact" && remedy !== "defang")
         throw new CoreError("E_REMEDY_UNSUPPORTED");
-    const changes = [];
     for (const finding of findings) {
-        const r = finding.redaction;
-        if (!r)
-            continue;
-        if (r.start < 0 || r.end > text.length || r.start >= r.end)
-            throw new CoreError("E_INPUT");
-        changes.push({ start: r.start, end: r.end, replacement: r.replacement, ruleId: finding.ruleId });
+        for (const span of finding.spans) {
+            if (span.start < 0 || span.end > text.length || span.start > span.end)
+                throw new CoreError("E_INPUT");
+        }
     }
-    changes.sort((a, b) => a.start - b.start);
+    const changes = remedy === "redact" ? redactChanges(text, findings) : defangChanges(text, findings);
+    changes.sort((a, b) => a.start - b.start || a.end - b.end);
     for (let i = 1; i < changes.length; i++) {
         const prev = changes[i - 1];
         const cur = changes[i];
@@ -27,4 +26,16 @@ export function applyRemedy(text, findings, remedy, options = {}) {
     }
     out += text.slice(cursor);
     return { text: out, changes, rescan: scan({ text: out }, options) };
+}
+function redactChanges(text, findings) {
+    const changes = [];
+    for (const finding of findings) {
+        const r = finding.redaction;
+        if (!r)
+            continue;
+        if (r.start < 0 || r.end > text.length || r.start >= r.end)
+            throw new CoreError("E_INPUT");
+        changes.push({ start: r.start, end: r.end, replacement: r.replacement, ruleId: finding.ruleId });
+    }
+    return changes;
 }

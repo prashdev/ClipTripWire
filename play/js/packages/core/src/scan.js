@@ -1,8 +1,13 @@
 import secretsPack from "../rules/secrets.json.js";
+import commandsPack from "../rules/commands.json.js";
 import { loadPack } from "./engine/compile.js";
 import { DEFAULT_LIMITS } from "./limits.js";
 import { isHighSurrogate, LineIndex } from "./text.js";
-const PACKS = new Map([["secrets", loadPack(secretsPack)]]);
+import { InertLines } from "./inert-lines.js";
+const PACKS = new Map([
+    ["secrets", loadPack(secretsPack)],
+    ["commands", loadPack(commandsPack)],
+]);
 export const rulePacks = [...PACKS.entries()].map(([id, rules]) => ({
     id,
     version: rules[0]?.packVersion ?? "0.0.0",
@@ -36,7 +41,17 @@ function applyBoosts(candidates) {
         }
     }
 }
-function resolveOverlaps(candidates) {
+function resolveOverlaps(all) {
+    const byCategory = new Map();
+    for (const c of all) {
+        const list = byCategory.get(c.compiled.rule.category) ?? [];
+        list.push(c);
+        byCategory.set(c.compiled.rule.category, list);
+    }
+    const kept = [...byCategory.values()].flatMap(resolveWithin);
+    return kept.sort((a, b) => a.match.start - b.match.start || a.order - b.order);
+}
+function resolveWithin(candidates) {
     const ranked = [...candidates].sort((a, b) => CONFIDENCE_RANK[b.compiled.rule.confidence] - CONFIDENCE_RANK[a.compiled.rule.confidence] ||
         SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
         a.order - b.order ||
@@ -118,6 +133,7 @@ export function scan(input, options = {}) {
     const rulesRun = [];
     const rulesSkipped = [];
     const candidates = [];
+    const inert = new InertLines(scanned);
     rules.forEach((compiled, order) => {
         const id = compiled.rule.id;
         if (disabled.has(id)) {
@@ -129,7 +145,10 @@ export function scan(input, options = {}) {
             status = "partial";
             return;
         }
+        const isCommand = compiled.rule.category === "command";
         for (const match of compiled.find(scanned)) {
+            if (isCommand && inert.covers(match.start))
+                continue;
             candidates.push({ compiled, match, severity: compiled.rule.severity, order });
         }
         rulesRun.push(id);

