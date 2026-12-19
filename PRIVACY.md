@@ -1,0 +1,84 @@
+# Privacy
+
+ClipTripwire reads one of the most sensitive streams on your computer: everything you copy. This document says exactly what happens to it. It applies to every part of the project, including ones that are only planned.
+
+If the software ever behaves differently from what is written here, that is a bug. Please report it through [SECURITY.md](SECURITY.md).
+
+## The short version
+
+- Clipboard content is checked on your device and never leaves it.
+- There is no account, no sign-in and no ClipTripwire server holding your data.
+- We collect no telemetry about clip content.
+- Clips that trip a sensitive-content check are not kept in history unless you say so.
+
+## What ClipTripwire reads
+
+To check a clip, ClipTripwire has to read it. Depending on the component, that happens:
+
+- **Web playground:** only when you paste or type text into the page yourself.
+- **Chrome extension:** when you paste into a web page, or when you ask it to check the clipboard. Browsers do not let an extension watch the system clipboard in the background, and the extension will not try to work around that.
+- **Windows tray app:** when the clipboard changes, using the standard Windows clipboard notification. It respects the formats other apps use to say "do not monitor this", such as `ExcludeClipboardContentFromMonitorProcessing`, which password managers set.
+
+## Where it is processed
+
+All checks run locally, in the browser tab, the extension or the desktop process. No check calls a remote API, a language model or a lookup service with clip content, a fragment of it, or a hash of it.
+
+Where a check needs reference data (for example a list of confusable characters), that data ships with the app or is downloaded as a whole file. It is never queried with your content.
+
+## What is stored
+
+**By default, nothing about clip content is written to disk.**
+
+If you turn on clip history in a later version:
+
+- History is stored only on your device.
+- Any clip that trips a sensitive-content check (secrets, private keys, personal data patterns) is **excluded from history by default**. You can choose to keep a specific clip, and you can change the default, but you have to do it deliberately.
+- You can clear history at any time, and clearing it deletes it rather than hiding it.
+
+When ClipTripwire itself places content on the clipboard (for example a cleaned-up version of a clip), it marks sensitive content so that Windows clipboard history and cloud clipboard do not keep it, using `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard`.
+
+Settings, such as which checks are on, are stored locally. They contain no clip content.
+
+## What is sent over the network
+
+| Component | Network use |
+| --- | --- |
+| Web playground | Loading the page itself. After that, no requests carry clip content. |
+| Chrome extension | Updates through the Chrome Web Store. No requests carry clip content. |
+| Windows tray app | Optional update checks, which send the app version only. |
+| Send-to-device (planned) | Encrypted content sent between your own devices. See below. |
+
+The web playground is a static page. Whoever hosts it will see ordinary web server logs (IP address, user agent, time of request), as with any website. Those logs never contain clip content, because the page never sends it.
+
+## Telemetry
+
+There is no telemetry today.
+
+If we ever add crash reporting or usage counts, they will be:
+
+- off unless you turn them on;
+- free of clip content, fragments, hashes, lengths or anything else derived from what you copied;
+- documented here, field by field, before the release that adds them.
+
+## Send-to-device (planned)
+
+Sending a clip to another of your devices is the only feature that moves clip content off a device, and it does so only when you ask it to. It will be designed so that:
+
+- content is end-to-end encrypted between your devices, with keys that exist only on those devices;
+- direct or local-network transfer is preferred;
+- if a relay is ever needed to get past a network, it sees only ciphertext and does not store it beyond the moment of transfer;
+- pairing devices does not require an account.
+
+None of this is built. The design will be published for review before any code ships.
+
+## Children
+
+ClipTripwire does not collect personal data from anyone, so it collects none from children.
+
+## Changes to this document
+
+Changes are made in the open, through commits to this repository. Any change that weakens a commitment above will be called out in the release notes, not slipped in.
+
+## Contact
+
+Open an issue on this repository for questions. For anything that looks like a privacy or security failure, use the private route in [SECURITY.md](SECURITY.md).
