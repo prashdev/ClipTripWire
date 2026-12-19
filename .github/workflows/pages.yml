@@ -1,6 +1,9 @@
 # Publishes the static landing page in ClipTripWire/ to GitHub Pages
 # at https://prashdev.github.io/ClipTripWire/.
-# Requires Settings > Pages > Source to be set to "GitHub Actions".
+#
+# Pages is served from the root of the gh-pages branch. This workflow
+# copies ClipTripWire/ onto that branch whenever it changes on main;
+# GitHub's own "pages build and deployment" run then publishes it.
 name: Deploy landing page
 
 on:
@@ -12,25 +15,33 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
         with:
-          path: ClipTripWire
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          fetch-depth: 0
+
+      - name: Copy site onto gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp -r ClipTripWire "$RUNNER_TEMP/site"
+          git switch gh-pages
+          git rm -rq --ignore-unmatch .
+          cp -r "$RUNNER_TEMP/site/." .
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Site unchanged; nothing to publish."
+          else
+            git commit -m "Publish landing page from ${GITHUB_SHA::7}"
+            git push origin gh-pages
+          fi
