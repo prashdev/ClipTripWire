@@ -683,7 +683,7 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | D11 | Secret scanner in CI, pinned version, CI only | Approved | 2026-12-19 | |
 | D12 | False-positive budget and per-rule recall targets | Approved with conditions | 2026-12-19 | Targets, not proven claims; never published as accuracy figures; recall targets per rule (section 10.4) |
 | D13 | No crash reporting or telemetry | Approved | 2026-12-19 | |
-| D14 | Pin GitHub Actions to full commit SHAs and minimise workflow permissions | Approved | 2026-12-19 | Starts with the existing Pages workflow |
+| D14 | Pin GitHub Actions to full commit SHAs and minimise workflow permissions | Implemented | 2026-12-19 | Pages workflow: `actions/checkout` pinned to v7.0.1 by SHA; no workflow-level permissions; job has `contents: write` only. Applies to every future workflow |
 | D15 | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` | Approved | 2026-12-19 | Account settings; the maintainer applies them |
 | D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
 | D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |

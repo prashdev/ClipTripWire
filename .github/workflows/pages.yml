@@ -4,6 +4,11 @@
 # Pages is served from the root of the gh-pages branch. This workflow
 # copies ClipTripWire/ onto that branch whenever it changes on main;
 # GitHub's own "pages build and deployment" run then publishes it.
+#
+# Hardening (decision D14 in docs/architecture.md):
+# - every action is pinned to a full commit SHA, not a movable tag;
+# - the workflow-level token has no permissions; the one job gets
+#   only contents: write, which it needs to push gh-pages.
 name: Deploy landing page
 
 on:
@@ -14,8 +19,7 @@ on:
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: pages
@@ -24,17 +28,20 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Copy site onto gh-pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp -r ClipTripWire "$RUNNER_TEMP/site"
-          git switch gh-pages
+          git fetch --depth=1 origin gh-pages:refs/remotes/origin/gh-pages
+          git switch -c gh-pages origin/gh-pages
           git rm -rq --ignore-unmatch .
           cp -r "$RUNNER_TEMP/site/." .
           touch .nojekyll
