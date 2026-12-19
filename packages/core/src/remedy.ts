@@ -1,9 +1,11 @@
 // applyRemedy(): builds a safer version of the clip from findings, and scans
 // the result again so the caller can show whether it is actually clean.
-// This slice implements `redact` only.
+// Implemented: `redact` and `defang`. `clean` and `remove-lines` come with
+// the packs that need them.
 
 import { CoreError } from "./errors.ts";
 import { scan } from "./scan.ts";
+import { defangChanges } from "./defang.ts";
 import type { Finding, RemedyChange, RemedyKind, RemedyResult, ScanOptions } from "./types.ts";
 
 export function applyRemedy(
@@ -12,16 +14,15 @@ export function applyRemedy(
   remedy: RemedyKind,
   options: ScanOptions = {},
 ): RemedyResult {
-  if (remedy !== "redact") throw new CoreError("E_REMEDY_UNSUPPORTED");
-
-  const changes: RemedyChange[] = [];
+  if (remedy !== "redact" && remedy !== "defang") throw new CoreError("E_REMEDY_UNSUPPORTED");
   for (const finding of findings) {
-    const r = finding.redaction;
-    if (!r) continue;
-    if (r.start < 0 || r.end > text.length || r.start >= r.end) throw new CoreError("E_INPUT");
-    changes.push({ start: r.start, end: r.end, replacement: r.replacement, ruleId: finding.ruleId });
+    for (const span of finding.spans) {
+      if (span.start < 0 || span.end > text.length || span.start > span.end) throw new CoreError("E_INPUT");
+    }
   }
-  changes.sort((a, b) => a.start - b.start);
+
+  const changes: RemedyChange[] = remedy === "redact" ? redactChanges(text, findings) : defangChanges(text, findings);
+  changes.sort((a, b) => a.start - b.start || a.end - b.end);
   for (let i = 1; i < changes.length; i++) {
     const prev = changes[i - 1];
     const cur = changes[i];
@@ -37,4 +38,15 @@ export function applyRemedy(
   out += text.slice(cursor);
 
   return { text: out, changes, rescan: scan({ text: out }, options) };
+}
+
+function redactChanges(text: string, findings: readonly Finding[]): RemedyChange[] {
+  const changes: RemedyChange[] = [];
+  for (const finding of findings) {
+    const r = finding.redaction;
+    if (!r) continue;
+    if (r.start < 0 || r.end > text.length || r.start >= r.end) throw new CoreError("E_INPUT");
+    changes.push({ start: r.start, end: r.end, replacement: r.replacement, ruleId: finding.ruleId });
+  }
+  return changes;
 }

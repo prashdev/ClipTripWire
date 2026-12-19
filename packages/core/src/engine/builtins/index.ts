@@ -6,9 +6,16 @@ import { keyedValue } from "./keyed-value.ts";
 import { urlPassword } from "./url-password.ts";
 import { pemPrivateKey } from "./pem-private-key.ts";
 import { jwt } from "./jwt.ts";
+import { shellPipeline } from "./shell-pipeline.ts";
+import { powershellDownload } from "./powershell-download.ts";
+import { encodedCommand } from "./encoded-command.ts";
+import { runBoxLure } from "./run-box-lure.ts";
+import { recursiveDelete } from "./recursive-delete.ts";
 
 export const BUILTINS: ReadonlyMap<string, Builtin> = new Map(
-  [keyedValue, urlPassword, pemPrivateKey, jwt].map((b) => [b.name, b]),
+  [keyedValue, urlPassword, pemPrivateKey, jwt, shellPipeline, powershellDownload, encodedCommand, runBoxLure, recursiveDelete].map(
+    (b) => [b.name, b],
+  ),
 );
 
 export type { Builtin, ParamSpec, RawMatch } from "./types.ts";

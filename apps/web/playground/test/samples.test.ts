@@ -13,11 +13,33 @@ function sample(id: string) {
 }
 
 describe("playground samples", () => {
-  it("are the three the playground promises", () => {
+  it("are the five the playground promises", () => {
     assert.deepEqual(
       SAMPLES.map((s) => s.id),
-      ["secret-in-log", "clean-text", "near-miss"],
+      ["secret-in-log", "clean-text", "near-miss", "fake-check", "everyday-commands"],
     );
+  });
+
+  it("each has a button on the page", () => {
+    const html = readText("apps/web/playground/index.html");
+    for (const s of SAMPLES) assert.ok(html.includes(`data-sample="${s.id}"`), `no button for ${s.id}`);
+  });
+
+  it("fake check page trips the hidden window, the download-and-run and the disguise", () => {
+    const { text } = sample("fake-check");
+    const result = scan({ text }, { budgetMs: 60_000 });
+    assert.equal(result.status, "complete");
+    assert.deepEqual(
+      result.findings.map((f) => f.ruleId),
+      ["command.hidden-window", "command.powershell-download-run", "command.run-box-disguise"],
+    );
+    assert.ok(result.findings.every((f) => f.severity === "high"));
+  });
+
+  it("everyday commands trip nothing", () => {
+    const result = scan({ text: sample("everyday-commands").text }, { budgetMs: 60_000 });
+    assert.equal(result.status, "complete");
+    assert.deepEqual(result.findings, []);
   });
 
   it("start with the SYNTHETIC header", () => {

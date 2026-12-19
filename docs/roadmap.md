@@ -30,6 +30,7 @@ Every stage is bound by the rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md]
 **Progress:**
 
 - Secrets checks prototyped in `packages/core` with no user interface: 19 rules covering provider API keys and tokens, private keys, JWTs, passwords in URLs and config, and long random values assigned to secret-sounding names. Tested against synthetic fixtures only; the corpus does not exist yet, so no false-positive rate has been measured. See `eval/reports/secrets.md` for what the fixtures do and do not cover.
+- Dangerous-command checks prototyped in the same library: 10 rules for downloads piped into a shell or PowerShell, hidden-window and encoded PowerShell, commands disguised with a reassuring comment (the fake "verify you are human" shape), turning off Defender, the firewall or the execution policy, and deletes or disk formats aimed at the whole system or home folder. Each finding offers a defang remedy. Tested against synthetic fixtures only; see `eval/reports/commands.md`, which lists the false-positive risks and gaps.
 
 **Exit criteria:**
 
@@ -54,7 +55,7 @@ A single static page. Paste text into it and see what each check finds, with the
 - Explains each finding in plain words, and says plainly when nothing matched that this is not a guarantee.
 - Doubles as a demonstration of the privacy model: anyone can open the browser's network tools and see that nothing is sent.
 
-**Progress:** a first version is built in `apps/web/playground`, and the Pages workflow publishes it at `/ClipTripWire/play/`. It was started before Stage 0's exit criteria were met, by the maintainer's decision, so the secrets rules can be tried in a browser while the corpus is written. It has the secrets rules only; commands, hidden text and personal-data checks follow with their packs. "Works offline once loaded" is not done: there is no service worker, and adding one needs its own decision because it is a form of storage.
+**Progress:** a first version is built in `apps/web/playground`, and the Pages workflow publishes it at `/ClipTripWire/play/`. It was started before Stage 0's exit criteria were met, by the maintainer's decision, so the secrets rules can be tried in a browser while the corpus is written. It has the secrets and command rules; hidden text and personal-data checks follow with their packs. It offers the redacted copy but not yet defang. "Works offline once loaded" is not done: there is no service worker, and adding one needs its own decision because it is a form of storage.
 
 ### Chrome extension
 

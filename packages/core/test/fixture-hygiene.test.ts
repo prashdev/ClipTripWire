@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
+import { commandFixtures } from "../fixtures/commands.fixtures.ts";
 import { CORE_DIR, readCoreFile } from "./helpers.ts";
 
 // Architecture section 10.2. Fixtures must be synthetic, and must not hold a
@@ -14,6 +15,17 @@ const FORBIDDEN_IN_SOURCE = [
   "AIza", "sk-proj-", "sk-ant-", "npm_", "SG.", "PRIVATE KEY", "eyJ",
 ];
 const AWS_DOC_EXAMPLES = ["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"];
+
+// Dangerous commands must be joined from parts in command fixtures, so no line
+// of the source is a working command and a code search does not find one.
+// Compared without case.
+const FORBIDDEN_COMMAND_LITERALS = [
+  "rm -", "mkfs", "wipefs", "of=/dev/", "> /dev/sd", "> /dev/nvme", "format c:", "format-volume", "clear-disk",
+  "diskutil erase", "remove-item", "rd /s", "rmdir /s", "del /s", "set-mppreference", "windefend",
+  "windows defender", "advfirewall", "netsh firewall", "set-netfirewallprofile", "ufw disable", "firewalld",
+  "set-executionpolicy", "executionpolicy bypass", "executionpolicy unrestricted", "-ep bypass",
+];
+const COMMAND_HOST = /^(?:[a-z0-9-]{1,63}\.)*example\.invalid$/;
 
 const RESERVED_HOST = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost)$|^127\.0\.0\.1$/;
 
@@ -61,13 +73,28 @@ describe("fixture hygiene", () => {
     });
   }
 
+  for (const fixture of commandFixtures) {
+    it(`${fixture.id} uses only hosts under example.invalid`, () => {
+      for (const host of hostsIn(fixture.text)) {
+        assert.match(host, COMMAND_HOST, `${fixture.id} uses ${host}`);
+      }
+    });
+  }
+
+  it("commands.fixtures.ts holds no dangerous command whole", () => {
+    const source = readCoreFile("fixtures/commands.fixtures.ts").toLowerCase();
+    for (const literal of FORBIDDEN_COMMAND_LITERALS) {
+      assert.ok(!source.includes(literal), `commands.fixtures.ts contains the literal ${literal}`);
+    }
+  });
+
   it("has unique fixture IDs", () => {
-    const ids = secretFixtures.map((f) => f.id);
+    const ids = [...secretFixtures, ...commandFixtures].map((f) => f.id);
     assert.equal(new Set(ids).size, ids.length);
   });
 
   it("explains every known false positive", () => {
-    for (const fixture of secretFixtures.filter((f) => f.kind === "known-false-positive")) {
+    for (const fixture of [...secretFixtures, ...commandFixtures].filter((f) => f.kind === "known-false-positive")) {
       assert.ok((fixture.why ?? "").length > 20, `${fixture.id} has no explanation`);
     }
   });

@@ -27,6 +27,7 @@ describe("playground build", () => {
     assert.ok(files.some((f) => f.endsWith("playground/src/worker.js")));
     assert.ok(files.some((f) => f.endsWith("packages/core/src/scan.js")));
     assert.ok(files.some((f) => f.endsWith("packages/core/rules/secrets.json.js")));
+    assert.ok(files.some((f) => f.endsWith("packages/core/rules/commands.json.js")));
   });
 
   it("ships no TypeScript, JSON modules or source maps", () => {

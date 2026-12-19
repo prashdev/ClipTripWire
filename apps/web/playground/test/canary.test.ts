@@ -89,13 +89,15 @@ describe("canary marker", () => {
     for (const r of responses) assert.ok(!JSON.stringify(r).includes(CANARY), `${r.kind} response leaks the canary`);
   });
 
-  it("is removed by redaction, and the redacted text rescans clean of findings", () => {
+  it("is removed by redaction, and the redacted text rescans with no sensitive findings", () => {
+    // Redaction replaces secrets only. Command findings, which are not
+    // sensitive, are expected to survive it (the fake-check sample).
     const redacted = responses.filter((r) => r.kind === "redact");
     assert.equal(redacted.length, SAMPLES.length);
     for (const r of redacted) {
       if (r.kind !== "redact") continue;
       assert.ok(!r.text.includes(CANARY));
-      assert.deepEqual(r.rescan.findings, []);
+      assert.deepEqual(r.rescan.findings.filter((f) => f.sensitive), []);
     }
   });
 

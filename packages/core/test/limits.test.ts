@@ -71,6 +71,21 @@ describe("worst-case inputs at the full-scan limit", () => {
     "jwt-like segments": fill("eyJabcdefghijk."),
     "token prefixes": fill("ghp_sk-proj-xoxb-AKIA"),
     "newlines": fill("\n"),
+    "curl pipes": fill("curl x | "),
+    "unclosed process substitution": fill("bash <(curl "),
+    "bash -c substitutions": fill('bash -c "$(curl '),
+    "iex and open brackets": fill("iex ("),
+    "download tokens": fill("iwr irm "),
+    "powershell flags": fill("powershell -e "),
+    "base64 after a flag": "powershell -enc " + fill("QUFB"),
+    "launcher and hashes": "powershell x" + fill(" #"),
+    "padding": "cmd /c x" + fill(" "),
+    "recursive deletes": fill("rm -rf x "),
+    "open quotes in commands": fill("rm -rf \"/"),
+    "line continuations": fill("curl \\\n"),
+    "commented lines": fill("# a ; b\n"),
+    "hidden-window prefixes": fill("powershell -w "),
+    "Set-MpPreference": fill("Set-MpPreference -Disable"),
   };
 
   for (const [name, text] of Object.entries(adversarial)) {

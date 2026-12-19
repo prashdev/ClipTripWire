@@ -27,6 +27,20 @@ describe("rule-pack validation", () => {
     assert.deepEqual(checkJsonText(raw), []);
   });
 
+  it("accepts the commands pack, as strict JSON", () => {
+    const commandsRaw = readCoreFile("rules/commands.json");
+    assert.deepEqual(checkJsonText(commandsRaw), []);
+    assert.deepEqual(validatePack(JSON.parse(commandsRaw)), []);
+  });
+
+  it("rejects a shell-pipeline rule naming a shell outside the fixed list", () => {
+    const commands = JSON.parse(readCoreFile("rules/commands.json")) as { rules: { match: { name?: string; params?: Record<string, unknown> } }[] };
+    const rule = commands.rules.find((r) => r.match.name === "shell-pipeline");
+    assert.ok(rule && rule.match.params);
+    rule.match.params["shells"] = ["bash", "python"];
+    assert.ok(validatePack(commands).length > 0);
+  });
+
   it("rejects duplicate keys", () => {
     assert.ok(checkJsonText('{"a": 1, "a": 2}').length > 0);
   });

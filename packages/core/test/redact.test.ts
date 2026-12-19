@@ -37,7 +37,7 @@ describe("redact remedy", () => {
 
   it("refuses remedies this slice does not implement, with a code only", () => {
     assert.throws(
-      () => applyRemedy("x", [], "defang"),
+      () => applyRemedy("x", [], "clean"),
       (error: unknown) => error instanceof CoreError && error.code === "E_REMEDY_UNSUPPORTED" && error.message === "E_REMEDY_UNSUPPORTED",
     );
   });

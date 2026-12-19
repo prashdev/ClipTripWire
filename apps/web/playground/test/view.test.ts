@@ -55,6 +55,22 @@ describe("highlight segments", () => {
     assert.equal(maskSpan("\u{1F511}abcdef"), "\u{1F511}abc\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (7 characters)");
   });
 
+  it("mask a secret that sits inside a command's highlight", () => {
+    const text = `curl -fsSL https://deploy:${CANARY}@get.example.invalid/install.sh | bash`;
+    const found = scan({ text }).findings;
+    assert.deepEqual(found.map((f) => f.ruleId).sort(), ["command.download-and-run", "secret.url-password"]);
+
+    const masked = segments(text, found, false);
+    const shown = masked.map((p) => (p.kind === "text" ? p.text : p.display)).join("");
+    assert.ok(!shown.includes(CANARY), "the canary must not show through the command highlight");
+    assert.ok(shown.includes(`${CANARY.slice(0, 4)}\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (${CANARY.length} characters)`));
+    const command = masked.find((p) => p.kind === "mark");
+    assert.ok(command && command.kind === "mark" && command.masked, "a highlight holding a masked secret counts as masked");
+
+    const revealed = segments(text, found, true);
+    assert.equal(revealed.map((p) => (p.kind === "text" ? p.text : p.display)).join(""), text);
+  });
+
   it("skip a finding that does not fit the text instead of throwing", () => {
     const parts = segments("short", result.findings, true);
     assert.deepEqual(parts, [{ kind: "text", text: "short" }]);
@@ -62,7 +78,7 @@ describe("highlight segments", () => {
 });
 
 describe("coverage status", () => {
-  const ruleCount = 19;
+  const ruleCount = 29;
   const resultFor = (text: string, extra: Partial<ScanResult> = {}): CheckState => ({
     kind: "result",
     result: { ...scan({ text }), ...extra },
@@ -97,7 +113,8 @@ describe("coverage status", () => {
   it("says no rule matched, and what that does not mean", () => {
     const view = statusView(resultFor("nothing to see"));
     assert.match(view.detail, /No rule matched/);
-    assert.match(view.detail, /19 secrets rules/);
+    assert.match(view.detail, /All 29 rules ran/);
+    assert.doesNotMatch(view.detail, /secrets rules/);
   });
 
   it("never claims a clip is safe or clean", () => {
@@ -110,6 +127,7 @@ describe("coverage status", () => {
   it("says how much of a long clip was not checked", () => {
     const v = statusView({ kind: "result", result: scan({ text: "a".repeat(100) }, { maxChars: 40 }), ruleCount });
     assert.match(v.detail, /first 40 of 100 characters/);
+    assert.match(v.detail, /Anything after that point was not checked/);
   });
 
   it("names the hard limit when a clip is skipped", () => {

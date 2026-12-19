@@ -2,9 +2,11 @@
 // for the duration of the call and returns offsets, never text.
 
 import secretsPack from "../rules/secrets.json" with { type: "json" };
+import commandsPack from "../rules/commands.json" with { type: "json" };
 import { loadPack, type CompiledRule } from "./engine/compile.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { isHighSurrogate, LineIndex } from "./text.ts";
+import { InertLines } from "./inert-lines.ts";
 import type {
   Confidence,
   Finding,
@@ -17,7 +19,10 @@ import type {
 } from "./types.ts";
 import type { RawMatch } from "./engine/builtins/index.ts";
 
-const PACKS: ReadonlyMap<string, CompiledRule[]> = new Map([["secrets", loadPack(secretsPack)]]);
+const PACKS: ReadonlyMap<string, CompiledRule[]> = new Map([
+  ["secrets", loadPack(secretsPack)],
+  ["commands", loadPack(commandsPack)],
+]);
 
 export const rulePacks: readonly RulePackInfo[] = [...PACKS.entries()].map(([id, rules]) => ({
   id,
@@ -66,10 +71,23 @@ function applyBoosts(candidates: Candidate[]): void {
 }
 
 /**
- * Where findings overlap, keeps the more specific one: higher confidence,
- * then higher severity, then the rule that comes first in its pack.
+ * Where findings of the same category overlap, keeps the more specific one:
+ * higher confidence, then higher severity, then the rule that comes first in
+ * its pack. Findings of different categories are all kept, so a secret inside
+ * a command is reported as well as the command.
  */
-function resolveOverlaps(candidates: Candidate[]): Candidate[] {
+function resolveOverlaps(all: Candidate[]): Candidate[] {
+  const byCategory = new Map<string, Candidate[]>();
+  for (const c of all) {
+    const list = byCategory.get(c.compiled.rule.category) ?? [];
+    list.push(c);
+    byCategory.set(c.compiled.rule.category, list);
+  }
+  const kept = [...byCategory.values()].flatMap(resolveWithin);
+  return kept.sort((a, b) => a.match.start - b.match.start || a.order - b.order);
+}
+
+function resolveWithin(candidates: Candidate[]): Candidate[] {
   const ranked = [...candidates].sort(
     (a, b) =>
       CONFIDENCE_RANK[b.compiled.rule.confidence] - CONFIDENCE_RANK[a.compiled.rule.confidence] ||
@@ -155,6 +173,7 @@ export function scan(input: ScanInput, options: ScanOptions = {}): ScanResult {
   const rulesRun: string[] = [];
   const rulesSkipped: SkippedRule[] = [];
   const candidates: Candidate[] = [];
+  const inert = new InertLines(scanned);
 
   rules.forEach((compiled, order) => {
     const id = compiled.rule.id;
@@ -167,7 +186,9 @@ export function scan(input: ScanInput, options: ScanOptions = {}): ScanResult {
       status = "partial";
       return;
     }
+    const isCommand = compiled.rule.category === "command";
     for (const match of compiled.find(scanned)) {
+      if (isCommand && inert.covers(match.start)) continue;
       candidates.push({ compiled, match, severity: compiled.rule.severity, order });
     }
     rulesRun.push(id);

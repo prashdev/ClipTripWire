@@ -189,7 +189,7 @@ footer p{margin:0}
         Follow the build on GitHub
       </a>
       </div>
-      <span class="btn-note">The playground checks for secrets only so far, in your browser tab, and sends nothing anywhere. Open source under Apache-2.0.</span>
+      <span class="btn-note">The playground checks for secrets and risky commands so far, in your browser tab, and sends nothing anywhere. Open source under Apache-2.0.</span>
 
       <div class="wire" aria-hidden="true">
         <svg viewBox="0 0 1000 54" preserveAspectRatio="none">
@@ -313,7 +313,7 @@ NI number on file: <span class="hit">QQ 12 34 56 C</span></p>
       </div>
       <ol class="road">
         <li class="now"><span class="stage">Stage 0 · in progress</span><h3>Validate</h3><p>Write each check down, test the rules against a synthetic corpus of risky and ordinary clips, and measure how often they cry wolf.</p></li>
-        <li><span class="stage">Stage 1 · playground started</span><h3>ClipTripwire Lite</h3><p>A <a href="play/">web playground</a> you paste into, which sends nothing anywhere, and a Chrome extension that checks what you paste into web pages. The playground is up with the secrets rules; the rest follows.</p></li>
+        <li><span class="stage">Stage 1 · playground started</span><h3>ClipTripwire Lite</h3><p>A <a href="play/">web playground</a> you paste into, which sends nothing anywhere, and a Chrome extension that checks what you paste into web pages. The playground is up with the secrets and command rules; the rest follows.</p></li>
         <li><span class="stage">Stage 2</span><h3>Windows tray app</h3><p>Checks every clip on the system, respects password managers' "do not monitor" flags, and spots a wallet address that changes between copy and paste.</p></li>
         <li><span class="stage">Stage 3</span><h3>Send-to-device</h3><p>Move a clip between your own devices, end-to-end encrypted, paired without an account. The design is published for review before any code ships.</p></li>
         <li><span class="stage">Stage 4 · idea</span><h3>Secure Agent Clipboard</h3><p>A safer channel between people and AI agents: redact secrets on the way in, flag hidden instructions, check what an agent wants you to paste into a terminal.</p></li>

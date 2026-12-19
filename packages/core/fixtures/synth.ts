@@ -61,3 +61,42 @@ export function pem(label: string, seed: number, lines = 8, headers = ""): strin
   for (let i = 0; i < lines; i++) body.push(synth(BASE64, 64, seed + i));
   return p("-----BEGIN ", label, "-----\n", headers, body.join("\n"), "\n-----END ", label, "-----");
 }
+
+/**
+ * Base64 of `text` as UTF-16LE, the form PowerShell's -EncodedCommand takes.
+ * Used to build harmless encoded commands at run time. ASCII input only.
+ */
+export function utf16leBase64(text: string): string {
+  const table = ALNUM + "+/";
+  let out = "";
+  const bytes: number[] = [];
+  for (let i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i) & 0xff, 0);
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i] ?? 0;
+    const b = bytes[i + 1];
+    const c = bytes[i + 2];
+    const n = (a << 16) | ((b ?? 0) << 8) | (c ?? 0);
+    out += table[(n >>> 18) & 63];
+    out += table[(n >>> 12) & 63];
+    out += b === undefined ? "=" : table[(n >>> 6) & 63];
+    out += c === undefined ? "=" : table[n & 63];
+  }
+  return out;
+}
+
+/** Base64 of `text` as UTF-8 bytes (ASCII input only), for near misses. */
+export function asciiBase64(text: string): string {
+  const table = ALNUM + "+/";
+  let out = "";
+  for (let i = 0; i < text.length; i += 3) {
+    const a = text.charCodeAt(i);
+    const b = i + 1 < text.length ? text.charCodeAt(i + 1) : undefined;
+    const c = i + 2 < text.length ? text.charCodeAt(i + 2) : undefined;
+    const n = (a << 16) | ((b ?? 0) << 8) | (c ?? 0);
+    out += table[(n >>> 18) & 63];
+    out += table[(n >>> 12) & 63];
+    out += b === undefined ? "=" : table[(n >>> 6) & 63];
+    out += c === undefined ? "=" : table[n & 63];
+  }
+  return out;
+}

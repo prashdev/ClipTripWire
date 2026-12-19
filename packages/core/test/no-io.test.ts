@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { applyRemedy, scan } from "../src/index.ts";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
+import { commandFixtures } from "../fixtures/commands.fixtures.ts";
 import { CORE_DIR, readCoreFile } from "./helpers.ts";
 
 // Architecture section 6.3: the no-network check, the canary test and the
@@ -30,8 +31,24 @@ const FORBIDDEN = [
   "document",
 ];
 
+/**
+ * Plain names match as whole identifiers, so `window` is caught but the
+ * `C:\Windows` paths in the delete rules are not. Entries with punctuation,
+ * such as `import(` and `process.`, match anywhere.
+ */
+function mentions(source: string, word: string): boolean {
+  if (!/^\w+$/.test(word)) return source.includes(word);
+  return new RegExp(`(?<![\\w$])${word}(?![\\w$])`).test(source);
+}
+
 describe("engine source has no I/O", () => {
   const files = readdirSync(join(CORE_DIR, "src"), { recursive: true }).filter((f) => f.endsWith(".ts"));
+
+  it("still catches a forbidden name used as an identifier", () => {
+    assert.ok(mentions("const w = window.open;", "window"));
+    assert.ok(mentions("await fetch(url)", "fetch"));
+    assert.ok(!mentions('"c:\\windows\\system32"', "window"));
+  });
 
   it("finds the source files", () => {
     assert.ok(files.length > 5);
@@ -41,7 +58,7 @@ describe("engine source has no I/O", () => {
     it(`src/${file} uses no network, logging, storage or navigation API`, () => {
       const source = readCoreFile(join("src", file));
       for (const word of FORBIDDEN) {
-        assert.ok(!source.includes(word), `src/${file} mentions ${word}`);
+        assert.ok(!mentions(source, word), `src/${file} mentions ${word}`);
       }
     });
   }
@@ -72,9 +89,10 @@ describe("engine makes no calls at run time", () => {
     }
 
     try {
-      for (const fixture of secretFixtures) {
+      for (const fixture of [...secretFixtures, ...commandFixtures]) {
         const result = scan({ text: fixture.text });
         applyRemedy(fixture.text, result.findings, "redact");
+        applyRemedy(fixture.text, result.findings, "defang");
       }
     } finally {
       for (const [name, value] of saved) g[name] = value;
