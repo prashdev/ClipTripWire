@@ -39,11 +39,13 @@ When ClipTripwire itself places content on the clipboard (for example a cleaned-
 
 Settings, such as which checks are on, are stored locally. They contain no clip content.
 
+The web playground stores nothing: no settings, no cookies, no browser storage. The text you paste stays in the page until you press Clear or leave it. The playground writes to your clipboard only when you press **Copy redacted version**, and then only the redacted text. A web page cannot set the Windows flags above, so Windows clipboard history may keep that copy if you have history turned on.
+
 ## What is sent over the network
 
 | Component | Network use |
 | --- | --- |
-| Web playground | Loading the page itself. After that, no requests carry clip content. |
+| Web playground | Loading the page itself. After that the page cannot make requests at all: its Content Security Policy blocks every outgoing connection. |
 | Chrome extension | Updates through the Chrome Web Store. No requests carry clip content. |
 | Windows tray app | Optional update checks, which send the app version only. |
 | Send-to-device (planned) | Encrypted content sent between your own devices. See below. |

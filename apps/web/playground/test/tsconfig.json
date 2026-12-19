@@ -1,0 +1,16 @@
+{
+  // Tests run in Node. They import only the playground modules that have no
+  // DOM dependency, so those modules are checked here without DOM types.
+  "extends": "../../../../packages/core/tsconfig.json",
+  "include": [
+    "./**/*.ts",
+    "../src/view.ts",
+    "../src/engine-host.ts",
+    "../src/samples.ts",
+    "../../../../packages/core/src/**/*.ts",
+    "../../../../packages/core/rules/*.json",
+    "../../../../tools/checks/**/*.ts",
+    "../../../../tools/build/**/*.ts",
+    "../../../../types/node-shim.d.ts"
+  ]
+}

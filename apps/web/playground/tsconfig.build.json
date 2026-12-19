@@ -1,0 +1,14 @@
+{
+  // Used only by tools/build/playground.ts, which passes --outDir.
+  // rootDir is the repository root so the emitted files keep the source layout
+  // (js/apps/web/playground/src/..., js/packages/core/src/...).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "../../..",
+    "rewriteRelativeImportExtensions": true,
+    "removeComments": true,
+    "newLine": "lf"
+  },
+  "include": ["src/main.ts", "src/worker.ts"]
+}

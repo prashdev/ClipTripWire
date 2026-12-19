@@ -1,21 +1,36 @@
-# Publishes the static landing page in ClipTripWire/ to GitHub Pages
-# at https://prashdev.github.io/ClipTripWire/.
+# Publishes the site to GitHub Pages at https://prashdev.github.io/ClipTripWire/:
+# the static landing page from ClipTripWire/, and the web playground, built
+# from apps/web/playground, at /ClipTripWire/play/ (decision D3).
 #
-# Pages is served from the root of the gh-pages branch. This workflow
-# copies ClipTripWire/ onto that branch whenever it changes on main;
-# GitHub's own "pages build and deployment" run then publishes it.
+# Pages is served from the root of the gh-pages branch. This workflow type-
+# checks, tests and builds on every relevant change to main, then copies the
+# result onto gh-pages; GitHub's own "pages build and deployment" run then
+# publishes it. Nothing is published if a test fails, or if the playground
+# build finds its Content Security Policy missing or weakened, or a network,
+# storage or logging call in a shipped script (tools/checks/playground.ts).
 #
 # Hardening (decision D14 in docs/architecture.md):
 # - every action is pinned to a full commit SHA, not a movable tag;
-# - the workflow-level token has no permissions; the one job gets
-#   only contents: write, which it needs to push gh-pages.
-name: Deploy landing page
+# - the workflow-level token has no permissions; the one job gets only
+#   contents: write, which it needs to push gh-pages;
+# - checkout does not store the token, and only the final push step sees it,
+#   so install, test and build steps never have it;
+# - dependency install scripts are disabled (.npmrc) and the lockfile is
+#   frozen; setup-node's package cache is off.
+name: Deploy site
 
 on:
   push:
     branches: [main]
     paths:
       - "ClipTripWire/**"
+      - "apps/web/**"
+      - "packages/core/**"
+      - "tools/**"
+      - "types/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".npmrc"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -28,27 +43,55 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dev tools
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Type-check and test
+        run: |
+          corepack pnpm typecheck
+          corepack pnpm test
+
+      - name: Build the playground
+        run: corepack pnpm build:play
 
       - name: Copy site onto gh-pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp -r ClipTripWire "$RUNNER_TEMP/site"
+          site="$RUNNER_TEMP/site"
+          cp -r ClipTripWire "$site"
+          cp -r dist/play "$site/play"
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --depth=1 origin gh-pages:refs/remotes/origin/gh-pages
-          git switch -c gh-pages origin/gh-pages
+          git worktree add -B gh-pages "$RUNNER_TEMP/pages" origin/gh-pages
+          cd "$RUNNER_TEMP/pages"
           git rm -rq --ignore-unmatch .
-          cp -r "$RUNNER_TEMP/site/." .
+          cp -r "$site/." .
           touch .nojekyll
           git add -A
           if git diff --cached --quiet; then
             echo "Site unchanged; nothing to publish."
-          else
-            git commit -m "Publish landing page from ${GITHUB_SHA::7}"
-            git push origin gh-pages
+            exit 0
           fi
+          git commit -m "Publish site from ${GITHUB_SHA::7}"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin gh-pages

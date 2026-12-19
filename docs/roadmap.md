@@ -7,7 +7,7 @@ Every stage is bound by the rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md]
 | Stage | What | Status |
 | --- | --- | --- |
 | 0 | Validate | In progress |
-| 1 | ClipTripwire Lite: web playground and Chrome extension | Not started |
+| 1 | ClipTripwire Lite: web playground and Chrome extension | Started early (playground) |
 | 2 | Windows tray app | Not started |
 | 3 | Send-to-device | Not started |
 | 4 | Secure Agent Clipboard | Idea |
@@ -53,6 +53,8 @@ A single static page. Paste text into it and see what each check finds, with the
 - Works offline once loaded.
 - Explains each finding in plain words, and says plainly when nothing matched that this is not a guarantee.
 - Doubles as a demonstration of the privacy model: anyone can open the browser's network tools and see that nothing is sent.
+
+**Progress:** a first version is built in `apps/web/playground`, and the Pages workflow publishes it at `/ClipTripWire/play/`. It was started before Stage 0's exit criteria were met, by the maintainer's decision, so the secrets rules can be tried in a browser while the corpus is written. It has the secrets rules only; commands, hidden text and personal-data checks follow with their packs. "Works offline once loaded" is not done: there is no service worker, and adding one needs its own decision because it is a form of storage.
 
 ### Chrome extension
 

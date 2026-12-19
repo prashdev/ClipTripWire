@@ -1,0 +1,66 @@
+// SYNTHETIC: every sample clip here is made up. The AWS key pair is Amazon's
+// own documentation example, hosts are on reserved domains (example.com,
+// localhost), and the database password is a canary marker, not a password.
+
+/**
+ * A unique marker planted inside a secret in the log sample. Tests check that
+ * it never reaches a log, an error, a stored setting or a finding, and that
+ * the masked highlight does not show it (docs/architecture.md section 6.3).
+ */
+export const CANARY = "Ctw-Canary-7Q4x9M2";
+
+export interface Sample {
+  id: "secret-in-log" | "clean-text" | "near-miss";
+  label: string;
+  /** One line on what the sample is meant to show. */
+  note: string;
+  text: string;
+}
+
+export const SAMPLES: readonly Sample[] = [
+  {
+    id: "secret-in-log",
+    label: "Secret in a log",
+    note: "A deploy log copied for a bug report. Three lines in it should not leave your machine.",
+    text: [
+      "2026-12-19 10:42:07 INFO  deploy  starting job 4412 on runner ci-07",
+      "2026-12-19 10:42:07 DEBUG env     AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+      "2026-12-19 10:42:07 DEBUG env     AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      `2026-12-19 10:42:08 INFO  db      connecting to postgres://deploy:${CANARY}@db.example.com:5432/app`,
+      "2026-12-19 10:42:09 INFO  deploy  3 migrations applied",
+      "2026-12-19 10:42:11 ERROR deploy  health check failed: GET /healthz returned 503",
+    ].join("\n"),
+  },
+  {
+    id: "clean-text",
+    label: "Clean text",
+    note: "An ordinary message. No rule should fire, which still does not make it safe.",
+    text: [
+      "Hi both, Thursday's deploy went fine. Two things for Monday:",
+      "",
+      "1. The staging database has moved to db.staging.example.com, port 5432.",
+      "2. The CI deploy key is due for rotation before the audit. The runbook is in the wiki.",
+      "",
+      "Commit 4f2c9e1 has the config change if you want to look it over.",
+    ].join("\n"),
+  },
+  {
+    id: "near-miss",
+    label: "Near miss",
+    note: "Looks like secrets, but every value is a placeholder, a reference or an ID. No rule should fire.",
+    text: [
+      "# .env.example: copy to .env and fill in your own values",
+      "DATABASE_URL=postgres://app:${DB_PASSWORD}@localhost:5432/app",
+      "DB_PASSWORD=changeme",
+      "API_KEY=<your-api-key>",
+      "SESSION_TOKEN=",
+      "",
+      "# checked in signup.py",
+      "if password == confirm_password:",
+      "    token = issue_token(user)",
+      "",
+      "request_id: 3f6b2c8e-1d4a-4b7e-9c2f-8a1e5d7b0c34",
+      "commit: 9fceb02d0ae598e95dc970b74767f19372d61af8",
+    ].join("\n"),
+  },
+];

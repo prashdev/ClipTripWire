@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playground · ClipTripwire</title>
+<meta name="description" content="Paste text and see which ClipTripwire secrets rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://prashdev.github.io/ClipTripWire/play/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317150f'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23ff6a4d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="play.css">
+<script type="module" src="js/apps/web/playground/src/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#clip">Skip to the playground</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="../">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M3 13h10l3 7 3-7h10" fill="none" stroke="#ff6a4d" stroke-width="3" stroke-linejoin="round"/></svg>
+      ClipTripwire
+    </a>
+    <nav aria-label="Site">
+      <ul>
+        <li><a href="../">About</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">Privacy</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap">
+    <div class="intro-block">
+      <span class="tagline">Playground · pre-alpha · secrets rules only</span>
+      <h1>Check it before you <em>paste it.</em></h1>
+      <p class="lede">Paste or type below. The text is checked in this tab by the detector ClipTripwire is being built on. The page's security policy forbids it from connecting anywhere, so what you paste has nowhere to go.</p>
+    </div>
+
+    <div class="samples" role="group" aria-labelledby="samples-label">
+      <span id="samples-label" class="samples-label">Try a made-up clip</span>
+      <button type="button" class="chip" data-sample="secret-in-log">Secret in a log</button>
+      <button type="button" class="chip" data-sample="clean-text">Clean text</button>
+      <button type="button" class="chip" data-sample="near-miss">Near miss</button>
+      <p id="sample-note" class="sample-note" aria-live="polite"></p>
+    </div>
+
+    <div id="status" class="statusbar" data-tone="idle" role="status" aria-live="polite" aria-atomic="true">
+      <span class="status-mark" aria-hidden="true"></span>
+      <strong id="status-label">Not checked</strong>
+      <span id="status-detail">Paste or type some text, or try one of the made-up clips.</span>
+    </div>
+
+    <div class="layout">
+      <section class="panel" id="clip" aria-labelledby="clip-heading">
+        <div class="panel-head">
+          <h2 id="clip-heading">Your clip</h2>
+          <label class="reveal"><input type="checkbox" id="reveal" disabled> Show matched text</label>
+        </div>
+        <div class="panel-body">
+          <label class="sr" for="editor">Text to check</label>
+          <textarea id="editor" class="editor" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste here and it is checked straight away. Typed text: press Check or Ctrl+Enter."></textarea>
+          <div id="checked" class="checked" tabindex="0" role="region" aria-label="Checked text, matches highlighted" hidden></div>
+        </div>
+        <div class="actions">
+          <button type="button" id="check" class="btn">Check</button>
+          <button type="button" id="edit" class="btn" hidden>Edit text</button>
+          <button type="button" id="copy" class="btn btn-quiet" disabled>Copy redacted version</button>
+          <button type="button" id="clear" class="btn btn-quiet">Clear</button>
+        </div>
+        <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+        <div id="redacted-wrap" class="redacted-wrap" hidden>
+          <h3>Redacted version</h3>
+          <pre id="redacted" class="redacted" tabindex="0" aria-label="Redacted version"></pre>
+        </div>
+      </section>
+
+      <section class="results" aria-labelledby="findings-heading">
+        <h2 id="findings-heading">Findings</h2>
+        <p id="findings-note" class="findings-note">Nothing checked yet.</p>
+        <ol id="findings" class="findings"></ol>
+        <details class="rules-box">
+          <summary id="rules-summary">Rules</summary>
+          <ul id="rules" class="rules"></ul>
+        </details>
+      </section>
+    </div>
+
+    <noscript><p class="noscript">The checks run as a script in this tab, so the playground needs JavaScript. Without it, nothing is checked and nothing is sent anywhere.</p></noscript>
+
+    <section class="notes" aria-label="About this playground">
+      <div>
+        <h2>What it checks</h2>
+        <p>Nineteen secrets rules: API keys and tokens from GitHub, GitLab, Slack, Stripe, Google, OpenAI, Anthropic, npm, SendGrid and AWS; private keys; JSON Web Tokens; passwords in web addresses, config files and connection strings; and long random values given names like <code>token</code> or <code>api_key</code>.</p>
+      </div>
+      <div>
+        <h2>What it does not</h2>
+        <p>Commands, hidden characters, lookalike links and personal details are not in the playground yet. "No rule matched" means none of the nineteen fired. It does not mean the text is fine to share. A rule can also fire on something harmless, such as a sample token from documentation.</p>
+      </div>
+      <div>
+        <h2>Where your text goes</h2>
+        <p>Nowhere. It is checked by a worker in this tab. The page's Content Security Policy blocks every outgoing connection, and nothing is saved, logged or kept after you press Clear or leave the page. GitHub, which hosts these files, sees that the page was loaded, as with any website. <a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/architecture.md">How this is checked</a>.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>ClipTripwire · Apache-2.0 · every sample clip here is made up</p>
+    <p>No analytics, cookies, storage, forms, external fonts or scripts. Outgoing connections are blocked by the page itself.</p>
+  </div>
+</footer>
+</body>
+</html>

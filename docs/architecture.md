@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes how ClipTripwire will be built. Only the first slice exists so far: the detector core in `packages/core` with the secrets pack, its tests and its evaluation script. The rest is design. It is written before the code so that the privacy rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md](../AGENTS.md) shape the design, rather than being retrofitted.
+This document describes how ClipTripwire will be built. Two slices exist so far: the detector core in `packages/core` with the secrets pack, its tests and its evaluation script; and the web playground in `apps/web/playground`, which runs that core in a browser tab. The rest is design. It is written before the code so that the privacy rules in [PRIVACY.md](../PRIVACY.md) and [AGENTS.md](../AGENTS.md) shape the design, rather than being retrofitted.
 
 Every network call, permission, dependency or storage choice is a maintainer decision with an ID (D1, D2, …). Where one comes up in the text it is marked **Decision Dn**, or **Approval needed (Dn)** if it has not been decided yet. The [decision register](#decision-register) at the end records each decision's status, date and any conditions. Where the text and the register disagree, the register wins.
 
@@ -38,7 +38,7 @@ ClipTripWire/                 ← repository root
 │     ├─ fixtures/            synthetic fixtures, one module per pack
 │     └─ test/
 ├─ apps/
-│  ├─ web/                    playground (static HTML, CSS, one bundled script)
+│  ├─ web/playground/         playground: static HTML, CSS, and ES modules compiled by tsc
 │  ├─ extension/              Chrome Manifest V3 extension
 │  └─ desktop/                Windows tray app (Stage 2, not created until then)
 ├─ tools/
@@ -440,6 +440,10 @@ A diagram is a claim. These checks make it hard to break without noticing:
 
 The content script runs in the page's origin, so the extension's CSP does not cover it. The static no-network check and the canary test are what protect it.
 
+**Playground, as built.** `tools/checks/playground.ts` holds the CSP check, an HTML check (no inline script or style, no event-handler attributes, no external resources, no forms or frames) and the no-network check for playground source and every shipped script. `tools/build/playground.ts` runs them on its output and fails the build on any issue; the Pages workflow runs the type-check, the tests and that build, and publishes nothing if any fails. There is no bundler: `tsc` emits the playground and the core as ES modules, and the build rewrites the rule pack's JSON import into a generated script, because browsers fetch JSON modules under `connect-src`, which is `'none'`. The canary and zero-write tests are `apps/web/playground/test/canary.test.ts`: the marker sits inside a secret in the "secret in a log" sample and must not appear in any engine response, error, status text, finding view or masked highlight.
+
+One gap: the engine runs in a Web Worker, and a dedicated worker loaded from a URL takes its CSP from its own HTTP response, not from the page. GitHub Pages sends no CSP header, so the worker has no policy of its own. The static no-network check over the shipped worker code is what covers it.
+
 ## 7. Chrome extension
 
 ### 7.1 Constraints that shape the design
@@ -693,8 +697,8 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | ID | Decision | Status | Date | Conditions and notes |
 | --- | --- | --- | --- | --- |
 | D1 | Core in TypeScript, compiled to plain ES2022, with no runtime dependencies | Approved | 2026-12-19 | |
-| D2 | Dev tooling: pnpm, TypeScript, esbuild, `node:test` | Approved | 2026-12-19 | First slice: Node 24 runs the TypeScript sources directly by stripping types, so tests need no build step. `typescript` 7.0.2 is used for type-checking only. pnpm 12.29.0 is pinned in `packageManager` and run through corepack. No `@types/node`: tests and tools use a small local declaration file, `types/node-shim.d.ts`, and `packages/core` is type-checked without Node or DOM types, so a stray `fetch` or `console` there fails the build. esbuild not added yet |
-| D3 | Playground built into `ClipTripWire/play/` on the existing GitHub Pages site | Approved with conditions | 2026-12-19 | Strict CSP blocking all outgoing connections; build fails if it is missing or weakened (section 6.3) |
+| D2 | Dev tooling: pnpm, TypeScript, esbuild, `node:test` | Approved | 2026-12-19 | First slice: Node 24 runs the TypeScript sources directly by stripping types, so tests need no build step. `typescript` 7.0.2 is used for type-checking only. pnpm 12.29.0 is pinned in `packageManager` and run through corepack. No `@types/node`: tests and tools use a small local declaration file, `types/node-shim.d.ts`, and `packages/core` is type-checked without Node or DOM types, so a stray `fetch` or `console` there fails the build. esbuild not added: the playground is compiled by `tsc` without bundling (section 6.3) |
+| D3 | Playground built into `ClipTripWire/play/` on the existing GitHub Pages site | Approved with conditions | 2026-12-19 | Strict CSP blocking all outgoing connections; build fails if it is missing or weakened (section 6.3). Built from `apps/web/playground` and copied to `play/` on gh-pages by the Pages workflow; the CSP check is in place |
 | D4 | No remote rule-pack updates; packs ship only with releases | Approved | 2026-12-19 | |
 | D5 | Extension permissions: `storage`, `activeTab`, `scripting`, optional per-site host permissions; no `clipboardRead` | Approved | 2026-12-19 | Prototype check (section 7.3) must pass P1–P3 before Stage 1 extension work |
 | D6 | Extension settings in `chrome.storage.local` only; never `storage.sync` | Approved | 2026-12-19 | |
@@ -705,7 +709,7 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | D11 | Secret scanner in CI, pinned version, CI only | Approved | 2026-12-19 | |
 | D12 | False-positive budget and per-rule recall targets | Approved with conditions | 2026-12-19 | Targets, not proven claims; never published as accuracy figures; recall targets per rule (section 10.4) |
 | D13 | No crash reporting or telemetry | Approved | 2026-12-19 | |
-| D14 | Pin GitHub Actions to full commit SHAs and minimise workflow permissions | Implemented | 2026-12-19 | Pages workflow: `actions/checkout` pinned to v7.0.1 by SHA; no workflow-level permissions; job has `contents: write` only. Applies to every future workflow |
+| D14 | Pin GitHub Actions to full commit SHAs and minimise workflow permissions | Implemented | 2026-12-19 | Pages workflow: `actions/checkout` v7.0.1 and `actions/setup-node` v7.2.0 pinned by SHA; no workflow-level permissions; job has `contents: write` only; checkout keeps no token and only the final push step sees it. Applies to every future workflow |
 | D15 | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` | Approved | 2026-12-19 | Account settings; the maintainer applies them |
 | D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
 | D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |

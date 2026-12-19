@@ -7,10 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"packages/core/test/**/*.test.ts\"",
-    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/test/tsconfig.json && tsc -p tools/tsconfig.json",
+    "test": "node --test \"packages/core/test/**/*.test.ts\" \"apps/web/playground/test/**/*.test.ts\"",
+    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/test/tsconfig.json && tsc -p tools/tsconfig.json && tsc -p apps/web/playground/tsconfig.json && tsc -p apps/web/playground/test/tsconfig.json",
     "eval": "node tools/eval/secrets.ts",
-    "eval:write": "node tools/eval/secrets.ts --write eval/reports/secrets.md"
+    "eval:write": "node tools/eval/secrets.ts --write eval/reports/secrets.md",
+    "build:play": "node tools/build/playground.ts",
+    "serve:play": "node tools/dev/serve.ts"
   },
   "devDependencies": {
     "typescript": "7.0.2"
