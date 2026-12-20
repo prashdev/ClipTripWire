@@ -5,7 +5,7 @@
 
 import { EngineClient, type ClientResult } from "./engine-client.ts";
 import { SAMPLES } from "./samples.ts";
-import { findingViews, redactedStatus, segments, statusView, type CheckState } from "./view.ts";
+import { findingViews, SAFER_LABEL, saferActions, saferStatus, segments, statusView, type CheckState, type SaferKind } from "./view.ts";
 import type { ScanResult } from "../../../../packages/core/src/index.ts";
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -22,11 +22,16 @@ const ui = {
   checked: el("checked"),
   check: el<HTMLButtonElement>("check"),
   edit: el<HTMLButtonElement>("edit"),
-  copy: el<HTMLButtonElement>("copy"),
+  copy: {
+    redact: el<HTMLButtonElement>("copy-redact"),
+    defang: el<HTMLButtonElement>("copy-defang"),
+    clean: el<HTMLButtonElement>("copy-clean"),
+  } satisfies Record<SaferKind, HTMLButtonElement>,
   clear: el<HTMLButtonElement>("clear"),
   reveal: el<HTMLInputElement>("reveal"),
   copyStatus: el("copy-status"),
   redactedWrap: el("redacted-wrap"),
+  redactedHeading: el("redacted-heading"),
   redacted: el("redacted"),
   findings: el<HTMLOListElement>("findings"),
   findingsNote: el("findings-note"),
@@ -58,7 +63,8 @@ function setState(next: CheckState): void {
   ui.statusLabel.textContent = view.label;
   ui.statusDetail.textContent = view.detail;
   ui.check.disabled = next.kind === "checking";
-  ui.copy.disabled = !(next.kind === "result" && next.result.findings.length > 0);
+  const offers = next.kind === "result" ? saferActions(next.result.findings) : { redact: false, defang: false, clean: false };
+  for (const kind of ["redact", "defang", "clean"] as const) ui.copy[kind].disabled = !offers[kind];
 }
 
 function drawFindings(): void {
@@ -199,30 +205,32 @@ async function runCheck(): Promise<void> {
   }
 }
 
-async function copyRedacted(): Promise<void> {
+async function copySafer(kind: SaferKind): Promise<void> {
   if (checkedText === null || !result) return;
   const text = checkedText;
   const original = result;
-  ui.copyStatus.textContent = "Building the redacted version.";
-  const response = await engine.request("redact", text);
+  const name = SAFER_LABEL[kind].toLowerCase();
+  ui.copyStatus.textContent = `Building the ${name}.`;
+  const response = await engine.request(kind, text);
   if (checkedText !== text) return;
-  if (response.kind !== "redact") {
+  if (response.kind !== kind || !("text" in response)) {
     ui.copyStatus.textContent =
       response.kind === "timeout"
-        ? "Building the redacted version took too long and was stopped. Nothing was copied."
+        ? `Building the ${name} took too long and was stopped. Nothing was copied.`
         : response.kind === "error"
-          ? `The redacted version could not be built (error ${response.code}). Nothing was copied.`
+          ? `The ${name} could not be built (error ${response.code}). Nothing was copied.`
           : "";
     return;
   }
+  ui.redactedHeading.textContent = SAFER_LABEL[kind];
   ui.redacted.textContent = response.text;
   ui.redactedWrap.hidden = false;
-  const summary = redactedStatus(response.changes, response.rescan, original);
+  const summary = saferStatus(kind, response.changes, response.rescan, original);
   try {
     await navigator.clipboard.writeText(response.text);
-    ui.copyStatus.textContent = `Copied the redacted version. ${summary}`;
+    ui.copyStatus.textContent = `Copied the ${name}. ${summary}`;
   } catch {
-    ui.copyStatus.textContent = `This browser did not let the page copy. The redacted version is below: select it and copy it yourself. ${summary}`;
+    ui.copyStatus.textContent = `This browser did not let the page copy. The ${name} is below: select it and copy it yourself. ${summary}`;
   }
 }
 
@@ -261,7 +269,9 @@ ui.editor.addEventListener("keydown", (event) => {
 });
 
 ui.check.addEventListener("click", () => void runCheck());
-ui.copy.addEventListener("click", () => void copyRedacted());
+for (const kind of ["redact", "defang", "clean"] as const) {
+  ui.copy[kind].addEventListener("click", () => void copySafer(kind));
+}
 ui.clear.addEventListener("click", clearAll);
 ui.reveal.addEventListener("change", drawChecked);
 

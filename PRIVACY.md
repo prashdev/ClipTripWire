@@ -39,7 +39,7 @@ When ClipTripwire itself places content on the clipboard (for example a cleaned-
 
 Settings, such as which checks are on, are stored locally. They contain no clip content.
 
-The web playground stores nothing: no settings, no cookies, no browser storage. The text you paste stays in the page until you press Clear or leave it. The playground writes to your clipboard only when you press **Copy redacted version**, and then only the redacted text. A web page cannot set the Windows flags above, so Windows clipboard history may keep that copy if you have history turned on.
+The web playground stores nothing: no settings, no cookies, no browser storage. The text you paste stays in the page until you press Clear or leave it. The playground writes to your clipboard only when you press **Copy redacted**, **Copy defanged** or **Copy cleaned**, and then only that version of the text. All three have secrets redacted first, so none of them puts a secret it found back on your clipboard. A web page cannot set the Windows flags above, so Windows clipboard history may keep that copy if you have history turned on.
 
 ## What is sent over the network
 

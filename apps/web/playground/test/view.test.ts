@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { STEADY } from "../../../../packages/core/test/helpers.ts";
 import { scan, DEFAULT_LIMITS, type ScanResult } from "../../../../packages/core/src/index.ts";
 import { CANARY, SAMPLES } from "../src/samples.ts";
-import { findingViews, maskSpan, segments, statusView, type CheckState } from "../src/view.ts";
+import { findingViews, maskSpan, saferActions, saferStatus, segments, statusView, type CheckState } from "../src/view.ts";
 
 const log = SAMPLES[0]?.text ?? "";
 const AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
@@ -43,17 +43,20 @@ describe("highlight segments", () => {
     assert.equal(parts.filter((p) => p.kind === "mark").length, 3);
   });
 
-  it("mask sensitive matches by default: first four characters and a count", () => {
+  it("mask sensitive matches by default: rule and length, no characters of the secret", () => {
     const parts = segments(log, result.findings, false);
     const shown = parts.map((p) => (p.kind === "text" ? p.text : p.display)).join("");
     assert.ok(!shown.includes(CANARY), "the canary must not be on screen while masked");
-    assert.ok(!shown.includes(AWS_SECRET));
-    assert.ok(shown.includes("wJal\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (40 characters)"));
+    assert.ok(!shown.includes(CANARY.slice(0, 4)), "not even its first characters");
+    assert.ok(!shown.includes(AWS_SECRET.slice(0, 4)));
+    assert.ok(shown.includes("[aws-secret-access-key, 40 characters]"));
+    assert.ok(shown.includes(`[url-password, ${CANARY.length} characters]`));
     assert.ok(parts.every((p) => p.kind === "text" || p.masked));
   });
 
-  it("count characters, not UTF-16 units, in the mask", () => {
-    assert.equal(maskSpan("\u{1F511}abcdef"), "\u{1F511}abc\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (7 characters)");
+  it("count characters, not UTF-16 units, in the mask, and show none of them", () => {
+    assert.equal(maskSpan("\u{1F511}abcdef", "secret.generic-assignment"), "[generic-assignment, 7 characters]");
+    assert.equal(maskSpan("x", "secret.jwt"), "[jwt, 1 character]");
   });
 
   it("mask a secret that sits inside a command's highlight", () => {
@@ -64,7 +67,8 @@ describe("highlight segments", () => {
     const masked = segments(text, found, false);
     const shown = masked.map((p) => (p.kind === "text" ? p.text : p.display)).join("");
     assert.ok(!shown.includes(CANARY), "the canary must not show through the command highlight");
-    assert.ok(shown.includes(`${CANARY.slice(0, 4)}\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (${CANARY.length} characters)`));
+    assert.ok(!shown.includes(CANARY.slice(0, 4)));
+    assert.ok(shown.includes(`[url-password, ${CANARY.length} characters]`));
     const command = masked.find((p) => p.kind === "mark");
     assert.ok(command && command.kind === "mark" && command.masked, "a highlight holding a masked secret counts as masked");
 
@@ -89,6 +93,28 @@ describe("highlight segments", () => {
   it("skip a finding that does not fit the text instead of throwing", () => {
     const parts = segments("short", result.findings, true);
     assert.deepEqual(parts, [{ kind: "text", text: "short" }]);
+  });
+});
+
+describe("safer copies", () => {
+  const findingsOf = (id: string) => scan({ text: SAMPLES.find((x) => x.id === id)?.text ?? "" }, STEADY).findings;
+
+  it("offer only the copies that would change something", () => {
+    assert.deepEqual(saferActions(findingsOf("secret-in-log")), { redact: true, defang: false, clean: false });
+    assert.deepEqual(saferActions(findingsOf("fake-check")), { redact: false, defang: true, clean: false });
+    assert.deepEqual(saferActions(findingsOf("hidden-instruction")), { redact: false, defang: false, clean: true });
+    assert.deepEqual(saferActions(findingsOf("clean-text")), { redact: false, defang: false, clean: false });
+  });
+
+  it("say what was done, that secrets are redacted too, and never that the result is safe", () => {
+    const clean = scan({ text: "nothing" }, STEADY);
+    const left = scan({ text: "powershell -w hidden -c x" }, STEADY);
+    assert.match(saferStatus("redact", 3, clean, clean), /^3 changes made\. Checked again: no rule matched/);
+    assert.match(saferStatus("defang", 2, clean, clean), /Secrets are redacted in this version too/);
+    assert.match(saferStatus("clean", 1, left, clean), /1 rule still matches/);
+    for (const kind of ["redact", "defang", "clean"] as const) {
+      assert.doesNotMatch(saferStatus(kind, 1, clean, clean), /\b(safe|secure|all clear)\b/i);
+    }
   });
 });
 

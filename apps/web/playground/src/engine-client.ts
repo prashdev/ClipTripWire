@@ -3,7 +3,7 @@
 
 import type { EngineResponse } from "./engine-host.ts";
 import type { RulePackInfo } from "../../../../packages/core/src/index.ts";
-import { TIMEOUT_MS } from "./view.ts";
+import { TIMEOUT_MS, type SaferKind } from "./view.ts";
 
 export type ClientResult =
   | EngineResponse
@@ -61,11 +61,11 @@ export class EngineClient {
   }
 
   /**
-   * Sends a scan or redact request. A newer request cancels an older one. If
+   * Sends a scan or safer-copy request. A newer request cancels an older one. If
    * the worker does not answer within TIMEOUT_MS it is stopped and replaced,
    * and the result is "timeout".
    */
-  async request(kind: "scan" | "redact", text: string): Promise<ClientResult> {
+  async request(kind: "scan" | SaferKind, text: string): Promise<ClientResult> {
     const ticket = ++this.latest;
     this.cancel();
     try {

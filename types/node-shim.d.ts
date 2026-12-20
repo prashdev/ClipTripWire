@@ -34,12 +34,17 @@ declare module "node:fs" {
   export function readFileSync(path: string | URL, encoding: "utf8"): string;
   export function readFileSync(path: string | URL): Uint8Array;
   export function writeFileSync(path: string | URL, data: string, encoding: "utf8"): void;
+  export function writeFileSync(path: string | URL, data: Uint8Array): void;
   export function readdirSync(path: string | URL, options: { recursive: true }): string[];
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options: { recursive: true }): void;
   export function rmSync(path: string, options: { recursive: true; force: true }): void;
   export function copyFileSync(from: string, to: string): void;
   export function statSync(path: string): { isFile(): boolean; isDirectory(): boolean; size: number };
+}
+
+declare module "node:zlib" {
+  export function deflateSync(data: Uint8Array, options?: { level?: number }): Uint8Array;
 }
 
 declare module "node:path" {

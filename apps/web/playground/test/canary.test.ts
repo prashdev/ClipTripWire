@@ -66,7 +66,7 @@ describe("canary marker", () => {
         statusTexts.push(JSON.stringify(statusView({ kind: "result", result: res.result, ruleCount: 19 })));
         statusTexts.push(JSON.stringify(findingViews(res.result.findings)));
         statusTexts.push(JSON.stringify(segments(s.text, res.result.findings, false)));
-        responses.push(handleRequest({ id: id++, kind: "redact", text: s.text }));
+        for (const kind of ["redact", "defang", "clean"]) responses.push(handleRequest({ id: id++, kind, text: s.text }));
       }
     }
     // Malformed requests: error paths, each carrying the canary somewhere.
@@ -92,10 +92,10 @@ describe("canary marker", () => {
   it("is removed by redaction, and the redacted text rescans with no sensitive findings", () => {
     // Redaction replaces secrets only. Command findings, which are not
     // sensitive, are expected to survive it (the fake-check sample).
-    const redacted = responses.filter((r) => r.kind === "redact");
-    assert.equal(redacted.length, SAMPLES.length);
+    const redacted = responses.filter((r) => r.kind === "redact" || r.kind === "defang" || r.kind === "clean");
+    assert.equal(redacted.length, SAMPLES.length * 3, "every safer copy redacts secrets first");
     for (const r of redacted) {
-      if (r.kind !== "redact") continue;
+      if (r.kind !== "redact" && r.kind !== "defang" && r.kind !== "clean") continue;
       assert.ok(!r.text.includes(CANARY));
       assert.deepEqual(r.rescan.findings.filter((f) => f.sensitive), []);
     }

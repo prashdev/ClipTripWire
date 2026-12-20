@@ -56,7 +56,7 @@ A single static page. Paste text into it and see what each check finds, with the
 - Explains each finding in plain words, and says plainly when nothing matched that this is not a guarantee.
 - Doubles as a demonstration of the privacy model: anyone can open the browser's network tools and see that nothing is sent.
 
-**Progress:** a first version is built in `apps/web/playground`, and the Pages workflow publishes it at `/ClipTripWire/play/`. It was started before Stage 0's exit criteria were met, by the maintainer's decision, so the secrets rules can be tried in a browser while the corpus is written. It has the secrets, command and hidden-text rules; link and personal-data checks follow with their packs. It offers the redacted copy but not yet defang or clean. "Works offline once loaded" is not done: there is no service worker, and adding one needs its own decision because it is a form of storage.
+**Progress:** a first version is built in `apps/web/playground`, and the Pages workflow publishes it at `/ClipTripWire/play/`. It was started before Stage 0's exit criteria were met, by the maintainer's decision, so the secrets rules can be tried in a browser while the corpus is written. It has the secrets, command and hidden-text rules; link and personal-data checks follow with their packs. It offers redacted, defanged and cleaned copies, each with secrets redacted. "Works offline once loaded" is not done: there is no service worker, and adding one needs its own decision because it is a form of storage.
 
 ### Chrome extension
 

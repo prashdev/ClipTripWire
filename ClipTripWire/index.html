@@ -6,6 +6,18 @@
 <title>ClipTripwire: a tripwire for your clipboard</title>
 <meta name="description" content="ClipTripwire checks what you copy, on your device, and warns before you paste a secret, a malicious command or hidden instructions. 34 open rules, no account, nothing leaves your machine.">
 <meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ClipTripwire">
+<meta property="og:title" content="ClipTripwire: a tripwire for your clipboard">
+<meta property="og:description" content="Checks what you copy, on your device, and warns you before you paste a secret, a booby-trapped command or hidden instructions. 34 open rules, no account, nothing leaves your machine.">
+<meta property="og:url" content="https://prashdev.github.io/ClipTripWire/">
+<meta property="og:image" content="https://prashdev.github.io/ClipTripWire/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ClipTripwire: check it before you paste it. A tripwire with a notch and a Tripped tag.">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13120e">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://prashdev.github.io/ClipTripWire/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317150f'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23ff6a4d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -39,9 +51,19 @@ a:hover{color:var(--signal)}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3.75rem;flex-wrap:wrap}
 .mark{display:inline-flex;align-items:center;gap:.55rem;font-weight:700;letter-spacing:-.01em;text-decoration:none}
 .mark svg{width:1.6rem;height:1.6rem}
-.top nav ul{display:flex;gap:1.25rem;list-style:none;margin:0;padding:0;font-size:.95rem}
-.top nav a{text-decoration:none;color:var(--muted)}
+.top nav ul{display:flex;flex-wrap:wrap;gap:.35rem 1.25rem;list-style:none;margin:0;padding:0;font-size:.95rem}
+.top nav a{text-decoration:none;color:var(--muted);white-space:nowrap}
 .top nav a:hover{color:var(--ink)}
+
+/* status strip */
+.strip{border-bottom:1px solid var(--line);background:var(--card);font-size:.9rem}
+.strip .wrap{display:flex;flex-wrap:wrap;gap:.35rem 2rem;padding-top:.65rem;padding-bottom:.65rem}
+.strip p{margin:0;color:var(--muted)}
+.strip b{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-right:.5rem}
+.strip .live b{color:var(--ok)}
+.strip .planned b{color:var(--muted)}
+.strip .live b::before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);margin-right:.4rem;vertical-align:.05rem}
+.planned-tag{display:inline-block;font:600 .68rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--muted);color:var(--muted);padding:.25rem .4rem;margin-left:.5rem;vertical-align:.15rem}
 
 /* hero */
 .hero{padding:4.5rem 0 1rem}
@@ -166,12 +188,15 @@ details .clip{margin-top:.6rem}
 .links a::after{content:"→";color:var(--signal)}
 
 footer{border-top:1px solid var(--line);padding:1.75rem 0 2.5rem;font-size:.88rem;color:var(--muted)}
+.foot-links{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;width:100%}
+.foot-links a{color:var(--ink)}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem 2rem}
 footer p{margin:0}
 
 @media (max-width:40rem){
   .hero{padding-top:3rem}
-  .top nav ul{gap:.9rem;font-size:.9rem}
+  .top nav ul{gap:.3rem .9rem;font-size:.9rem}
+  .top .wrap{padding-top:.6rem;padding-bottom:.6rem}
   .panel{box-shadow:4px 4px 0 var(--ink)}
   section{padding-top:3.75rem}
   .promises li{grid-template-columns:2.4rem 1fr}
@@ -200,18 +225,25 @@ footer p{margin:0}
   </div>
 </header>
 
+<aside class="strip" aria-label="What is live and what is planned">
+  <div class="wrap">
+    <p class="live"><b>Live now</b>In the <a href="play/">playground</a>: secrets (19 rules), commands (10) and hidden text (5).</p>
+    <p class="planned"><b>Planned</b>Personal data, lookalike links and address swaps; the Chrome extension and the Windows app.</p>
+  </div>
+</aside>
+
 <main id="main">
   <div class="hero" id="top">
     <div class="wrap">
       <span class="status">Open source · Apache-2.0 · runs on your device</span>
       <h1>A tripwire for your <em>clipboard.</em></h1>
-      <p class="lede">ClipTripwire sits between copy and paste. It reads what you copied, on your own machine, and stops you before a secret, a booby-trapped command or someone's personal details lands in the wrong window.</p>
+      <p class="lede">ClipTripwire sits between copy and paste. It reads what you copied, on your own machine, and warns you before a secret, a booby-trapped command or hidden instructions land in the wrong window. You decide what happens next.</p>
       <p class="cta">Check it before you paste it.</p>
       <div class="btn-row">
       <a class="btn" href="play/">Try the playground</a>
       <a class="btn btn-ghost" href="https://github.com/prashdev/ClipTripWire">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        Read the source on GitHub
+        View on GitHub
       </a>
       </div>
       <span class="btn-note">The playground runs all 34 rules in your browser tab. Its security policy blocks every outgoing connection, so what you paste has nowhere to go.</span>
@@ -288,14 +320,14 @@ $ export AWS_SECRET_ACCESS_KEY=<span class="hit">wJalrXUtnFEMI/K7MDENG/bPxRfiCYE
         </article>
 
         <article class="card">
-          <h3>Personal data</h3>
+          <h3>Personal data <span class="planned-tag">Planned</span></h3>
           <p class="src">Copied from a customer note, about to go into a public issue</p>
           <p class="clip"><span class="sr">Clip contents: </span>Refund failed for Jo Bloggs (<span class="hit">jo.bloggs@example.com</span>).
 Card <span class="hit">4242 4242 4242 4242</span>, exp 12/34.
 NI number on file: <span class="hit">QQ 12 34 56 C</span></p>
           <div class="verdict">
-            <span class="rule">Personal-data pack · card number · NI number · email</span>
-            <p>The card number passes a Luhn check, so it is shaped like a real one. The bug report needs none of these to be useful.</p>
+            <span class="rule">Planned personal-data pack · card number · NI number · email</span>
+            <p>This pack is not in the playground. When it is, the card number will be checked with Luhn's algorithm, so only numbers shaped like real cards are flagged. The bug report needs none of these to be useful.</p>
           </div>
         </article>
       </div>
@@ -313,7 +345,7 @@ NI number on file: <span class="hit">QQ 12 34 56 C</span></p>
       <ol class="steps">
         <li><h3>The clip reaches the engine</h3><p>As plain text, held only for the length of the check. The playground sees what you paste into it, the browser extension what you paste into a web page, the Windows app what you copy.</p></li>
         <li><h3>Rules run on your device</h3><p>Cheapest first, inside a time budget: 50 ms in a paste handler, 250 ms in the playground's worker. The first 256 KiB is checked in full. A longer clip is reported as cut short, and one over 2 MiB as not checked, never as clean.</p></li>
-        <li><h3>The warning says what and where</h3><p>The rule ID, a plain-English reason and the exact characters that matched. Secrets are masked to their first four characters and a length, so the warning never puts a key on a shared screen. Invisible characters are spelt out.</p></li>
+        <li><h3>The warning says what and where</h3><p>The rule ID, a plain-English reason and the exact characters that matched. Secrets are masked to the rule's name and their length, with none of their characters shown, so the warning never puts a key on a shared screen. Invisible characters are spelt out.</p></li>
         <li><h3>You choose</h3><p>Cancel, paste anyway, or paste a safer version. Every safer version is checked again before you use it, so you can see whether it is actually clean.</p></li>
         <li><h3>Nothing is kept</h3><p>The finding is dropped with the clip. Rule IDs, positions and lengths reveal what you copied, so they are never logged or stored either. Errors carry a fixed code and nothing else.</p></li>
       </ol>
@@ -415,6 +447,15 @@ NI number on file: <span class="hit">QQ 12 34 56 C</span></p>
 
 <footer>
   <div class="wrap">
+    <nav aria-label="Project links">
+      <ul class="foot-links">
+        <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">PRIVACY.md</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/SECURITY.md">SECURITY.md</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/roadmap.md">Roadmap</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md">Report a false positive</a></li>
+      </ul>
+    </nav>
     <p>ClipTripwire · Apache-2.0</p>
     <p>This page has no analytics, cookies, forms, external fonts or scripts. It is one HTML file. The playground is a separate page with its own rules against connecting anywhere.</p>
   </div>

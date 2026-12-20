@@ -6,7 +6,7 @@ Check it before you paste it.
 
 Website: <https://prashdev.github.io/ClipTripWire/>
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs them in your browser tab. There is nothing to install yet. See the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. The Chrome extension and the Windows tray app are planned: see the [roadmap](docs/roadmap.md).
 
 ---
 
@@ -22,22 +22,22 @@ Copy and paste is the most trusted path between two apps, and nothing checks wha
 
 Clipboard managers make some of this worse: they keep a searchable history, so a password copied once sits in plain view for weeks.
 
-## What ClipTripwire will do
+## What ClipTripwire does
 
 ClipTripwire sits between copy and paste and checks the content **on your device**. When something looks risky it tells you what it found and why, and you decide what happens next. It does not block silently and it does not phone home.
 
-Planned checks (none of these exist yet):
+Live checks run in the [web playground](https://prashdev.github.io/ClipTripWire/play/) today: 34 rules in three packs. The rest are planned.
 
-| Check | Example of what it catches |
-| --- | --- |
-| Secrets | Cloud provider keys, personal access tokens, private key blocks, connection strings with passwords |
-| Pasted commands | Shell or PowerShell one-liners that download and run code, encoded commands, commands that disable security tools |
-| Address swaps | A wallet address or IBAN that changed between the moment you copied it and the moment you paste it |
-| Hidden characters | Zero-width characters, bidirectional control characters, homoglyphs in identifiers |
-| Lookalike links | Punycode and mixed-script domains, links whose visible text and target disagree |
-| Personal data | Patterns such as card numbers (with a Luhn check) and national identifiers, where they can be detected reliably |
+| Check | Status | Example of what it catches |
+| --- | --- | --- |
+| Secrets | Live, 19 rules | Cloud provider keys, personal access tokens, private key blocks, connection strings with passwords |
+| Pasted commands | Live, 10 rules | Shell or PowerShell one-liners that download and run code, encoded commands, commands that disable security tools, deletes aimed at the whole system |
+| Hidden characters | Live, 5 rules | Text in invisible Unicode tag characters, zero-width characters, bidirectional controls that reorder a line, phrases aimed at AI assistants |
+| Personal data | Planned | Patterns such as card numbers (with a Luhn check) and national identifiers, where they can be detected reliably |
+| Lookalike links | Planned | Punycode and mixed-script domains, links whose visible text and target disagree, homoglyphs in identifiers |
+| Address swaps | Planned | A wallet address or IBAN that changed between the moment you copied it and the moment you paste it |
 
-Every check will say which rule fired and show the part of the clip that triggered it, so you can judge it yourself.
+Every check says which rule fired and shows the part of the clip that triggered it, so you can judge it yourself. Secrets are masked to the rule's name and their length. "No rule matched" is not the same as safe.
 
 ## Principles
 

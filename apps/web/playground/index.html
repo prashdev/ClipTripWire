@@ -7,6 +7,18 @@
 <title>Playground · ClipTripwire</title>
 <meta name="description" content="Paste text and see which ClipTripwire secrets, command and hidden-text rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
 <meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ClipTripwire">
+<meta property="og:title" content="Playground · ClipTripwire">
+<meta property="og:description" content="Paste text and see which of ClipTripwire's 34 secrets, command and hidden-text rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
+<meta property="og:url" content="https://prashdev.github.io/ClipTripWire/play/">
+<meta property="og:image" content="https://prashdev.github.io/ClipTripWire/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ClipTripwire: check it before you paste it. A tripwire with a notch and a Tripped tag.">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13120e">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://prashdev.github.io/ClipTripWire/play/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317150f'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23ff6a4d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -35,7 +47,7 @@
 <main id="main">
   <div class="wrap">
     <div class="intro-block">
-      <span class="tagline">Playground · pre-alpha · secrets, commands, hidden text</span>
+      <span class="tagline">Playground · 34 rules · secrets, commands, hidden text</span>
       <h1>Check it before you <em>paste it.</em></h1>
       <p class="lede">Paste or type below. The text is checked in this tab by the detector ClipTripwire is being built on. The page's security policy forbids it from connecting anywhere, so what you paste has nowhere to go.</p>
     </div>
@@ -72,12 +84,14 @@
         <div class="actions">
           <button type="button" id="check" class="btn">Check</button>
           <button type="button" id="edit" class="btn" hidden>Edit text</button>
-          <button type="button" id="copy" class="btn btn-quiet" disabled>Copy redacted version</button>
+          <button type="button" id="copy-redact" class="btn btn-quiet" disabled>Copy redacted</button>
+          <button type="button" id="copy-defang" class="btn btn-quiet" disabled>Copy defanged</button>
+          <button type="button" id="copy-clean" class="btn btn-quiet" disabled>Copy cleaned</button>
           <button type="button" id="clear" class="btn btn-quiet">Clear</button>
         </div>
         <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
         <div id="redacted-wrap" class="redacted-wrap" hidden>
-          <h3>Redacted version</h3>
+          <h3 id="redacted-heading">Redacted version</h3>
           <pre id="redacted" class="redacted" tabindex="0" aria-label="Redacted version"></pre>
         </div>
       </section>
@@ -104,7 +118,7 @@
       </div>
       <div>
         <h2>What it does not</h2>
-        <p>Lookalike links and personal details are not in the playground yet, and text hidden only in the formatted version of a copy never reaches this page, which receives plain text. "No rule matched" means none of the thirty-four fired. It does not mean the text is fine to share or to run. A rule can also fire on something harmless, such as a sample token from documentation or an installer you meant to run. The redacted copy replaces secrets only and leaves commands and hidden characters as they are.</p>
+        <p>Lookalike links and personal details are not in the playground yet, and text hidden only in the formatted version of a copy never reaches this page, which receives plain text. "No rule matched" means none of the thirty-four fired. It does not mean the text is fine to share or to run. A rule can also fire on something harmless, such as a sample token from documentation or an installer you meant to run. Copy redacted replaces secrets. Copy defanged and Copy cleaned redact secrets first, then defang commands or remove hidden characters. No copy removes phrases aimed at AI assistants; delete those lines yourself.</p>
       </div>
       <div>
         <h2>Where your text goes</h2>
@@ -116,6 +130,15 @@
 
 <footer>
   <div class="wrap">
+    <nav aria-label="Project links">
+      <ul class="foot-links">
+        <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">PRIVACY.md</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/SECURITY.md">SECURITY.md</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/roadmap.md">Roadmap</a></li>
+        <li><a href="https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md">Report a false positive</a></li>
+      </ul>
+    </nav>
     <p>ClipTripwire · Apache-2.0 · every sample clip here is made up</p>
     <p>No analytics, cookies, storage, forms, external fonts or scripts. Outgoing connections are blocked by the page itself.</p>
   </div>

@@ -160,3 +160,7 @@ footer p{margin:0}
   .hit{forced-color-adjust:none;background:Mark;color:MarkText}
   .statusbar{border-left-width:.5rem}
 }
+
+/* footer links */
+.foot-links{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;width:100%}
+.foot-links a{color:var(--ink)}

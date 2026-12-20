@@ -15,7 +15,6 @@ import type { Finding, ScanResult, Severity } from "../../../../packages/core/sr
 export const TIMEOUT_MS = 250;
 
 const SEVERITY_LABEL: Record<Severity, string> = { high: "High", medium: "Medium", low: "Low", info: "Info" };
-const BULLETS = "\u2022".repeat(7);
 
 const n = (value: number) => value.toLocaleString("en-GB");
 const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`;
@@ -46,11 +45,14 @@ export function findingViews(findings: readonly Finding[]): FindingView[] {
   });
 }
 
-/** First four characters, seven bullets and the length, e.g. `wJal••••••• (40 characters)`. */
-export function maskSpan(value: string): string {
-  const chars = Array.from(value);
-  const visible = chars.slice(0, 4).join("").replace(/\s/g, " ");
-  return `${visible}${BULLETS} (${plural(chars.length, "character", "characters")})`;
+/**
+ * The rule's short name and the length, e.g. `[aws-secret-access-key, 40 characters]`.
+ * No character of the secret is shown, so a masked highlight is safe on a
+ * shared screen. The length counts characters, not UTF-16 units.
+ */
+export function maskSpan(value: string, ruleId: string): string {
+  const name = ruleId.slice(ruleId.indexOf(".") + 1);
+  return `[${name}, ${plural(Array.from(value).length, "character", "characters")}]`;
 }
 
 export type Segment =
@@ -73,7 +75,10 @@ export type Segment =
 export function segments(text: string, findings: readonly Finding[], reveal: boolean): Segment[] {
   const fits = (span: { start: number; end: number } | undefined): span is { start: number; end: number } =>
     !!span && span.start >= 0 && span.end <= text.length && span.start < span.end;
-  const sensitive = findings.flatMap((f) => (f.sensitive && fits(f.spans[0]) ? [f.spans[0]] : []));
+  const sensitive = findings.flatMap((f) => {
+    const span = f.spans[0];
+    return f.sensitive && fits(span) ? [{ start: span.start, end: span.end, ruleId: f.ruleId }] : [];
+  });
   const cutsSensitive = (span: { start: number; end: number }) =>
     sensitive.some((s) => s.start < span.end && span.start < s.end && (s.start < span.start || s.end > span.end));
 
@@ -93,14 +98,14 @@ export function segments(text: string, findings: readonly Finding[], reveal: boo
     } else if (f.sensitive || reveal) {
       const matched = text.slice(span.start, span.end);
       const masked = f.sensitive && !reveal;
-      out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
+      out.push({ kind: "mark", index, display: masked ? maskSpan(matched, f.ruleId) : matched, masked, severity: f.severity });
     } else {
       const inside = sensitive.filter((s) => s.start >= span.start && s.end <= span.end).sort((a, b) => a.start - b.start);
       let display = "";
       let at = span.start;
       for (const s of inside) {
         if (s.start < at) continue;
-        display += text.slice(at, s.start) + maskSpan(text.slice(s.start, s.end));
+        display += text.slice(at, s.start) + maskSpan(text.slice(s.start, s.end), s.ruleId);
         at = s.end;
       }
       display += text.slice(at, span.end);
@@ -201,14 +206,30 @@ export function statusView(state: CheckState): StatusView {
   }
 }
 
-/** What to say after the redacted version is built. */
-export function redactedStatus(changes: number, rescan: ScanResult, original: ScanResult | null): string {
-  const parts = [`${plural(changes, "match", "matches")} replaced.`];
+export type SaferKind = "redact" | "defang" | "clean";
+
+/** Which safer copies would change something: one per remedy that a finding offers. */
+export function saferActions(findings: readonly Finding[]): Record<SaferKind, boolean> {
+  const offers = (kind: SaferKind) => findings.some((f) => f.remedies.includes(kind));
+  return { redact: offers("redact"), defang: offers("defang"), clean: offers("clean") };
+}
+
+export const SAFER_LABEL: Record<SaferKind, string> = {
+  redact: "Redacted version",
+  defang: "Defanged version",
+  clean: "Cleaned version",
+};
+
+/** What to say after a safer version is built. Every safer version has its secrets redacted first. */
+export function saferStatus(kind: SaferKind, changes: number, rescan: ScanResult, original: ScanResult | null): string {
+  const parts = [`${plural(changes, "change", "changes")} made.`];
+  if (kind !== "redact") parts.push("Secrets are redacted in this version too.");
   if (original && original.status !== "complete") {
     parts.push("The original was not fully checked, so anything in the unchecked part was copied as it was.");
   }
-  if (rescan.status !== "complete") parts.push("The redacted version could not be fully checked again.");
-  else if (rescan.findings.length === 0) parts.push("Checked again: no rule matched in the redacted version.");
+  const name = SAFER_LABEL[kind].toLowerCase();
+  if (rescan.status !== "complete") parts.push(`The ${name} could not be fully checked again.`);
+  else if (rescan.findings.length === 0) parts.push(`Checked again: no rule matched in the ${name}.`);
   else parts.push(`Checked again: ${plural(rescan.findings.length, "rule still matches", "rules still match")}.`);
   return parts.join(" ");
 }

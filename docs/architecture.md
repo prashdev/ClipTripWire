@@ -363,7 +363,7 @@ Each pack has a semantic version. A change that can add findings on text that pr
 Every surface follows the same pattern when a scan has findings:
 
 1. **Say what fired.** Show `title`, and `explanation` in plain words. Show the rule ID in small text so people can report it.
-2. **Show where.** Highlight each `match` span in the clip. For `sensitive` findings, the highlight is **masked by default**: the first four characters and a count, for example `wJal••••••• (40 characters)`, with a control to reveal it. This stops the warning itself putting a secret on screen during a screen share.
+2. **Show where.** Highlight each `match` span in the clip. For `sensitive` findings, the highlight is **masked by default**: the rule's short name and the length, for example `[aws-secret-access-key, 40 characters]`, with no character of the secret shown, and a control to reveal it. This stops the warning itself putting a secret on screen during a screen share.
 3. **Show what was checked.** If `status` is not `complete`, say which part was not checked and why.
 4. **Offer choices.** Always *Cancel* and *Paste anyway*. Then each remedy listed in the findings, previewed as a diff before it is used.
 
@@ -454,6 +454,8 @@ A diagram is a claim. These checks make it hard to break without noticing:
 The content script runs in the page's origin, so the extension's CSP does not cover it. The static no-network check and the canary test are what protect it.
 
 **Overlapping findings.** `scan` resolves overlaps within a category only, so a password inside a download command is reported as well as the command. Where a command highlight holds a sensitive match, the playground masks that match inside the command's highlight, so masking does not depend on which highlight is drawn.
+
+**Safer copies in the playground.** The playground offers Copy redacted, Copy defanged and Copy cleaned, each enabled only when a finding offers that remedy. The worker redacts secrets first and then applies defang or clean to the rescanned text, so no safer copy carries a secret it found. No copy applies `remove-lines`.
 
 **Hidden text in the playground.** A hidden-text highlight would draw as nothing, so the playground draws `showInvisible`'s version instead: `[tag text: "…"]` for tag characters and `[ZWSP]`, `[RLO]` or `[16 invisible characters]` for the rest. Like any highlight, it is built from the caller's text on demand and never stored. The playground's engine host passes a time budget of 200 ms, just under the worker's 250 ms stop; the engine's 50 ms default is for the extension's synchronous paste handler.
 
