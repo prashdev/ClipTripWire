@@ -1,8 +1,8 @@
-// Draws the social preview image, ClipTripWire/og.png (1200 x 630), in the
-// landing page's style: the name in a pixel version of the page's monospace
-// type, the call to action, and the tripwire with its notch and tag. It uses
-// no dependencies: shapes are drawn into a pixel buffer and written as a PNG
-// with Node's built-in zlib.
+// Draws the social preview image, ClipTripWire/og.png (1200 x 630, the size
+// LinkedIn, X and most chat apps show for summary_large_image), in the
+// landing page's style: a light base, the headline in a pixel version of the
+// page's type, and a dark card showing a paused paste as the extension draws
+// it. No dependencies: shapes go into a pixel buffer (tools/site/png.ts).
 //
 //   node tools/site/og-image.ts            write ClipTripWire/og.png
 //   node tools/site/og-image.ts <file>     write somewhere else
@@ -11,48 +11,20 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
+import { Raster, type RGB } from "./png.ts";
 
 const W = 1200;
 const H = 630;
 
-type RGB = readonly [number, number, number];
-const PAPER: RGB = [0x13, 0x12, 0x0e];
-const INK: RGB = [0xec, 0xe6, 0xd8];
-const MUTED: RGB = [0xa6, 0x9d, 0x8a];
-const SIGNAL: RGB = [0xff, 0x6a, 0x4d];
-
-const pixels = new Uint8Array(W * H * 3);
-
-function blend(x: number, y: number, c: RGB, alpha = 1): void {
-  if (x < 0 || y < 0 || x >= W || y >= H || alpha <= 0) return;
-  const a = Math.min(1, alpha);
-  const i = (y * W + x) * 3;
-  for (let k = 0; k < 3; k++) pixels[i + k] = Math.round((pixels[i + k] ?? 0) * (1 - a) + (c[k] ?? 0) * a);
-}
-
-function rect(x: number, y: number, w: number, h: number, c: RGB): void {
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) blend(i, j, c);
-}
-
-/** A line of the given width with soft edges, by distance to the segment. */
-function line(x1: number, y1: number, x2: number, y2: number, width: number, c: RGB): void {
-  const half = width / 2;
-  const minX = Math.floor(Math.min(x1, x2) - half - 1);
-  const maxX = Math.ceil(Math.max(x1, x2) + half + 1);
-  const minY = Math.floor(Math.min(y1, y2) - half - 1);
-  const maxY = Math.ceil(Math.max(y1, y2) + half + 1);
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len2 = dx * dx + dy * dy;
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const t = Math.max(0, Math.min(1, ((x + 0.5 - x1) * dx + (y + 0.5 - y1) * dy) / len2));
-      const d = Math.hypot(x + 0.5 - (x1 + t * dx), y + 0.5 - (y1 + t * dy));
-      blend(x, y, c, half + 0.5 - d);
-    }
-  }
-}
+const PAPER: RGB = [0xf6, 0xf4, 0xef];
+const INK: RGB = [0x15, 0x13, 0x0f];
+const MUTED: RGB = [0x5d, 0x58, 0x4e];
+const CORAL: RGB = [0xff, 0x6a, 0x4d];
+const CORAL_DEEP: RGB = [0xd9, 0x47, 0x2a];
+const CARD: RGB = [0x13, 0x12, 0x0e];
+const CARD_INK: RGB = [0xec, 0xe6, 0xd8];
+const CARD_LINE: RGB = [0x3a, 0x35, 0x2c];
+const CARD_MUTED: RGB = [0x6f, 0x68, 0x5c];
 
 // 5 x 7 pixel glyphs for the letters the image needs.
 const GLYPHS: Record<string, string[]> = {
@@ -62,6 +34,7 @@ const GLYPHS: Record<string, string[]> = {
   D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
   E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
   F: ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+  G: [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
   H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
   I: [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
   K: ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
@@ -73,101 +46,77 @@ const GLYPHS: Record<string, string[]> = {
   S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
   T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
   U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
   W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
   Y: ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+  "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
   ".": [".....", ".....", ".....", ".....", ".....", ".....", "..#.."],
   "·": [".....", ".....", ".....", "..#..", ".....", ".....", "....."],
   " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
 };
+
+const r = new Raster(W, H);
 
 function text(s: string, x: number, y: number, scale: number, c: RGB): number {
   let cx = x;
   for (const ch of s) {
     const glyph = GLYPHS[ch];
     if (!glyph) throw new Error(`no glyph for ${ch}`);
-    glyph.forEach((row, r) => {
-      for (let col = 0; col < 5; col++) if (row[col] === "#") rect(cx + col * scale, y + r * scale, scale, scale, c);
+    glyph.forEach((row, ry) => {
+      for (let col = 0; col < 5; col++) if (row[col] === "#") r.rect(cx + col * scale, y + ry * scale, scale, scale, c);
     });
     cx += 6 * scale;
   }
   return cx;
 }
 
-// --- the picture --------------------------------------------------------------
-
-rect(0, 0, W, H, PAPER);
-
-// The mark: a rounded square with the tripped wire, as in the favicon.
-rect(80, 70, 64, 64, INK);
-line(86, 96, 106, 96, 6, SIGNAL);
-line(106, 96, 112, 110, 6, SIGNAL);
-line(112, 110, 118, 96, 6, SIGNAL);
-line(118, 96, 138, 96, 6, SIGNAL);
-
-text("CLIPTRIPWIRE", 80, 180, 11, INK);
-const after = text("CHECK IT BEFORE YOU PASTE IT.", 80, 290, 5, SIGNAL);
-rect(after + 6, 288, 20, 38, SIGNAL); // the blinking cursor
-
-// The wire.
-const wireY = 440;
-rect(70, wireY - 14, 8, 40, INK);
-rect(W - 78, wireY - 14, 8, 40, INK);
-line(78, wireY, 560, wireY, 3, INK);
-line(560, wireY, 600, wireY + 46, 3, INK);
-line(600, wireY + 46, 640, wireY, 3, INK);
-line(640, wireY, W - 78, wireY, 3, INK);
-rect(540, wireY + 62, 120, 36, SIGNAL);
-text("TRIPPED", 559, wireY + 73, 2, PAPER);
-
-text("LOCAL · OPEN SOURCE · NO ACCOUNT", 80, 560, 3, MUTED);
-
-// --- PNG encoding ---------------------------------------------------------------
-
-const CRC = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = (CRC[(c ^ b) & 0xff] ?? 0) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+/** A rounded outline: the border colour, then the fill inset by `w`. */
+function outline(x: number, y: number, w: number, h: number, radius: number, width: number, border: RGB, fill: RGB): void {
+  r.roundRect(x, y, w, h, radius, border);
+  r.roundRect(x + width, y + width, w - 2 * width, h - 2 * width, Math.max(0, radius - width), fill);
 }
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
+// --- background and brand -----------------------------------------------------
+r.rect(0, 0, W, H, PAPER);
+r.roundRect(80, 72, 52, 52, 12, INK);
+const wire: [number, number][] = [[85, 93], [101, 93], [106, 104], [111, 93], [127, 93]];
+for (let i = 1; i < wire.length; i++) {
+  const [x1, y1] = wire[i - 1] ?? [0, 0];
+  const [x2, y2] = wire[i] ?? [0, 0];
+  r.line(x1, y1, x2, y2, 5, CORAL);
 }
+text("CLIPTRIPWIRE", 150, 84, 4, INK);
 
-const header = new Uint8Array(13);
-const hv = new DataView(header.buffer);
-hv.setUint32(0, W);
-hv.setUint32(4, H);
-header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB, no interlace
+// --- headline -----------------------------------------------------------------
+text("CHECK IT", 80, 190, 8, INK);
+text("BEFORE YOU", 80, 284, 8, INK);
+text("PASTE IT.", 80, 378, 8, CORAL_DEEP);
+text("LOCAL · OPEN SOURCE · NO ACCOUNT", 80, 526, 2, MUTED);
 
-const raw = new Uint8Array(H * (1 + W * 3));
-for (let y = 0; y < H; y++) raw.set(pixels.subarray(y * W * 3, (y + 1) * W * 3), y * (1 + W * 3) + 1);
-
-const parts = [
-  new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk("IHDR", header),
-  chunk("IDAT", deflateSync(raw, { level: 9 })),
-  chunk("IEND", new Uint8Array(0)),
-];
-const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-let offset = 0;
-for (const p of parts) {
-  png.set(p, offset);
-  offset += p.length;
+// --- the paused paste, as the extension draws it --------------------------------------
+const cx = 640;
+const cy = 128;
+const cw = 480;
+const ch = 380;
+r.roundRect(cx + 14, cy + 14, cw, ch, 10, CORAL);
+outline(cx, cy, cw, ch, 10, 3, CARD_INK, CARD);
+text("PAUSED THIS PASTE", cx + 32, cy + 32, 3, CORAL);
+text("2 CHECKS FIRED.", cx + 32, cy + 78, 2, CARD_INK);
+for (const [i, width] of [[0, 230], [1, 270]] as const) {
+  const y = cy + 122 + i * 66;
+  r.rect(cx + 32, y, cw - 64, 2, CARD_LINE);
+  text("HIGH", cx + 32, y + 22, 2, CORAL);
+  r.roundRect(cx + 110, y + 18, width, 12, 6, CARD_INK);
+  r.roundRect(cx + 110, y + 38, width - 60, 8, 4, CARD_MUTED);
 }
+r.rect(cx + 32, cy + 254, cw - 64, 2, CARD_LINE);
+r.roundRect(cx + 32, cy + 286, 120, 46, 6, CARD_INK);
+text("CANCEL", cx + 56, cy + 302, 2, CARD);
+outline(cx + 168, cy + 286, 132, 46, 6, 3, CARD_INK, CARD);
+outline(cx + 316, cy + 286, 132, 46, 6, 3, CARD_INK, CARD);
+r.roundRect(cx + 196, cy + 305, 76, 8, 4, CARD_MUTED);
+r.roundRect(cx + 344, cy + 305, 76, 8, 4, CARD_MUTED);
 
 const target = process.argv[2] ?? join(import.meta.dirname, "..", "..", "ClipTripWire", "og.png");
+const png = r.toPng();
 writeFileSync(target, png);
 console.log(`Wrote ${png.length} bytes to ${target}`);
