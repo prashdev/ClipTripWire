@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- SYNTHETIC: a local test page for the extension spike. Every clip the
+     harness pastes here is made up. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Spike fields</title>
+<script>
+  // The page's own listeners, registered before anything else on the page,
+  // including a capture-phase paste listener on window (check P1).
+  window.__log = [];
+  window.addEventListener("paste", (e) => {
+    // Records only how much text the page could read, never the text itself.
+    const readable = e.clipboardData ? e.clipboardData.getData("text/plain").length : 0;
+    window.__log.push({ type: "page-window-capture-paste", trusted: e.isTrusted, readable, target: (e.composedPath()[0] || {}).id || "" });
+  }, true);
+  document.addEventListener("paste", (e) => {
+    window.__log.push({ type: "page-document-paste", trusted: e.isTrusted });
+  });
+  document.addEventListener("input", (e) => {
+    const t = e.composedPath()[0];
+    window.__log.push({ type: "input", inputType: e.inputType, target: t && t.id || "" });
+  }, true);
+</script>
+<style>
+  body{font:14px system-ui,sans-serif;margin:1rem;max-width:40rem}
+  label{display:block;margin:.6rem 0 .2rem}
+  input,textarea,[contenteditable]{display:block;width:100%;box-sizing:border-box;min-height:1.6rem;border:1px solid #888;padding:.2rem}
+  #code-view{font-family:monospace;border:1px solid #888;min-height:1.6rem;white-space:pre}
+  #src{position:absolute;left:-9999px}
+</style>
+</head>
+<body>
+<h1>Spike fields</h1>
+<textarea id="src" aria-label="copy source"></textarea>
+<div id="srchtml"><b>Bold</b> and <i>italic</i> text</div>
+
+<label for="in">input</label><input id="in">
+<label for="ta">textarea</label><textarea id="ta"></textarea>
+<label>contenteditable</label><div id="ce" contenteditable="true"></div>
+<label>input in an open shadow root</label><div id="shadow-host"></div>
+
+<label>Chat-style editor (handles paste itself, like most AI chat composers)</label>
+<div id="chat" contenteditable="true" role="textbox" aria-label="chat"></div>
+
+<label>Code-editor-style input (hidden textarea, like CodeMirror 5)</label>
+<div id="code-view"></div>
+<textarea id="code" aria-label="code input" style="opacity:0;height:1px;min-height:1px"></textarea>
+
+<label for="fw">Framework-style controlled input (state from input events)</label><input id="fw">
+
+<script>
+  // Open shadow root with an input.
+  const host = document.getElementById("shadow-host");
+  host.attachShadow({ mode: "open" }).innerHTML = '<input id="shadow-in" aria-label="shadow input">';
+
+  // Chat-style editor: reads text/plain itself and keeps its own model.
+  window.chatModel = "";
+  const chat = document.getElementById("chat");
+  chat.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+    window.chatModel += text;
+    chat.textContent = window.chatModel;
+    window.__log.push({ type: "chat-paste-handled", trusted: e.isTrusted });
+  });
+
+  // Code-editor style: text arrives in a hidden textarea and is moved into a model.
+  window.codeModel = "";
+  const code = document.getElementById("code");
+  code.addEventListener("input", () => {
+    window.codeModel += code.value;
+    code.value = "";
+    document.getElementById("code-view").textContent = window.codeModel;
+  });
+
+  // Framework style: the model changes only through input events, and the
+  // field is redrawn from the model, as a controlled React input is.
+  window.fwModel = "";
+  const fw = document.getElementById("fw");
+  fw.addEventListener("input", () => { window.fwModel = fw.value; fw.value = window.fwModel; });
+
+  // Helpers the harness calls.
+  window.__copyText = (text) => {
+    const s = document.getElementById("src");
+    s.value = text; s.focus(); s.select();
+  };
+  window.__selectHtmlSource = () => {
+    const r = document.createRange();
+    r.selectNodeContents(document.getElementById("srchtml"));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  };
+  window.__focus = (id) => {
+    const el = id === "shadow-in" ? host.shadowRoot.getElementById("shadow-in") : document.getElementById(id);
+    el.focus();
+    if (el.isContentEditable) {
+      const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+  };
+  window.__value = (id) => {
+    if (id === "shadow-in") return host.shadowRoot.getElementById("shadow-in").value;
+    if (id === "chat") return window.chatModel;
+    if (id === "code") return window.codeModel;
+    if (id === "fw") return window.fwModel;
+    const el = document.getElementById(id);
+    return "value" in el ? el.value : el.textContent;
+  };
+  window.__reset = () => {
+    window.__log.length = 0;
+    for (const id of ["in", "ta", "fw"]) document.getElementById(id).value = "";
+    host.shadowRoot.getElementById("shadow-in").value = "";
+    for (const id of ["ce", "chat", "code-view"]) document.getElementById(id).textContent = "";
+    window.chatModel = ""; window.codeModel = ""; window.fwModel = "";
+  };
+</script>
+</body>
+</html>

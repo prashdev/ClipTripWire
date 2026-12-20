@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "ClipTripwire paste spike",
+  "version": "0.0.1",
+  "description": "Throwaway prototype that checks pastes on sites you turn it on for. Not for release.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "ClipTripwire",
+    "default_popup": "popup.html"
+  }
+}

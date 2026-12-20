@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- SYNTHETIC: a local test page for the extension spike (check P5). -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Spike frames</title>
+</head>
+<body>
+<h1>Spike frames</h1>
+<textarea id="src" aria-label="copy source" style="position:absolute;left:-9999px"></textarea>
+<iframe id="same" title="same origin" src="frame-child.html"></iframe>
+<iframe id="srcdoc" title="srcdoc" srcdoc="<textarea id='ta'></textarea>"></iframe>
+<iframe id="blank" title="about:blank"></iframe>
+<iframe id="cross" title="cross origin"></iframe>
+<script>
+  // An about:blank frame filled in by the page.
+  const blank = document.getElementById("blank");
+  blank.contentDocument.body.innerHTML = "<textarea id='ta'></textarea>";
+  // A frame from another origin that has not been granted.
+  document.getElementById("cross").src = location.href.replace("granted.test", "other.test").replace("frames.html", "frame-child.html");
+
+  window.__copyText = (text) => {
+    const s = document.getElementById("src");
+    s.value = text; s.focus(); s.select();
+  };
+  window.__frameDoc = (id) => document.getElementById(id).contentDocument;
+</script>
+</body>
+</html>

@@ -512,7 +512,7 @@ Set-up: a manifest with only `storage`, `activeTab`, `scripting` and optional ho
 | P9 | Does the registered script survive a browser restart and an extension update? | Yes |
 | P10 | How long does a synchronous scan take inside the handler for fixtures of 1 KB, 64 KB and 256 KB? | Within the budget in section 9, or the budget is revised |
 
-The results, including failures, are written up in `docs/prototypes/extension-paste.md`. If P1 to P3 fail, Stage 1 does not proceed with this design. The permission model goes back to the maintainer as a new decision rather than being widened quietly.
+The results, including failures, are written up in [`docs/extension-spike.md`](extension-spike.md) (first run: 2026-12-20, Edge only). If P1 to P3 fail, Stage 1 does not proceed with this design. The permission model goes back to the maintainer as a new decision rather than being widened quietly.
 
 ### 7.4 Other extension rules
 

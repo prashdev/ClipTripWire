@@ -1,0 +1,9 @@
+{
+  // Browser code for the extension spike. DOM types and the hand-written
+  // chrome.* declarations are available here; Node.js types are not.
+  "extends": "../../packages/core/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "dom", "dom.iterable"]
+  },
+  "include": ["src/**/*.ts", "../../packages/core/src/**/*.ts", "../../packages/core/rules/*.json", "../../types/chrome-shim.d.ts"]
+}

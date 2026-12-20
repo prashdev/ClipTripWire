@@ -1,0 +1,19 @@
+{
+  // Node.js tests and the browser harness for the extension spike. Node.js
+  // types come from the local shim; the browser code is checked by
+  // ../tsconfig.json.
+  "extends": "../../../packages/core/tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": [
+    "./**/*.ts",
+    "../harness/**/*.ts",
+    "../../../packages/core/src/**/*.ts",
+    "../../../packages/core/fixtures/**/*.ts",
+    "../../../packages/core/rules/*.json",
+    "../../../tools/build/**/*.ts",
+    "../../../tools/checks/**/*.ts",
+    "../../../types/node-shim.d.ts"
+  ]
+}
