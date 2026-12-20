@@ -9,7 +9,11 @@ const examples=[
 let current=0;
 const motionOK=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 function render(i,mode=0){
-if(motionOK())document.querySelector('.panel').animate([{opacity:.6,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'ease-out'});current=i;$('state').parentElement.dataset.alert=mode===0;tabs.forEach((t,n)=>t.setAttribute('aria-pressed',i===n));let [d,raw,msg,clean]=examples[i];$('dest').textContent=d;$('sample').innerHTML=[raw,clean,'[Empty input]',raw][mode];$('state').textContent=['Paste paused','Safer version pasted','Paste cancelled','Pasted as copied'][mode];$('icon').textContent=['Ⅱ','✓','×','!'][mode];$('why').textContent=[msg,'The sample destination received the edited text shown above.','The destination received nothing.','The original sample went through. Sensitive values stay masked in this demo.'][mode];$('actions').replaceChildren();for(let [label,m] of mode?[['Replay example',0]]:[['Paste safer version',1],['Cancel',2],['Paste anyway',3]]){let b=document.createElement('button');b.textContent=label;b.className=m===3?'quiet':m===2?'btn alt':'btn';b.onclick=()=>{render(current,m);$('actions').firstChild.focus({preventScroll:true})};$('actions').append(b)}}
+if(motionOK())document.querySelector('.panel').animate([{opacity:.6,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'ease-out'});current=i;$('state').parentElement.dataset.alert=mode===0;tabs.forEach((t,n)=>t.setAttribute('aria-pressed',i===n));let [d,raw,msg,clean]=examples[i];$('dest').textContent=d;const sample=$('sample');
+const [plain,highlight]=[raw,clean,'[Empty input]',raw][mode].split('<span>');
+sample.textContent=plain;
+if(highlight){const mark=document.createElement('span');mark.textContent=highlight.replace('</span>','');sample.append(mark)}
+$('state').textContent=['Paste paused','Safer version pasted','Paste cancelled','Pasted as copied'][mode];$('icon').textContent=['Ⅱ','✓','×','!'][mode];$('why').textContent=[msg,'The sample destination received the edited text shown above.','The destination received nothing.','The original sample went through. Sensitive values stay masked in this demo.'][mode];$('actions').replaceChildren();for(let [label,m] of mode?[['Replay example',0]]:[['Paste safer version',1],['Cancel',2],['Paste anyway',3]]){let b=document.createElement('button');b.type='button';b.textContent=label;b.className=m===3?'quiet':m===2?'btn alt':'btn';b.onclick=()=>{render(current,m);$('actions').firstChild.focus({preventScroll:true})};$('actions').append(b)}}
 tabs.forEach((b,i)=>b.onclick=()=>render(i));render(0);
 const nav=document.querySelector('nav');$('menu').onclick=()=>{$('menu').setAttribute('aria-expanded',nav.classList.toggle('open'))};nav.onclick=()=>{nav.classList.remove('open');$('menu').setAttribute('aria-expanded',false)}
 const caps=[...document.querySelectorAll('.keycap')];
@@ -20,3 +24,14 @@ for(const cap of caps)cap.onclick=()=>{
  if(matchMedia('(max-width:810px)').matches)demo.scrollIntoView({block:'center',behavior:motionOK()?'smooth':'instant'});
  if(motionOK())demo.animate([{boxShadow:'0 0 0 0 #cf182638'},{boxShadow:'0 0 0 9px #cf182600'}],{duration:580,delay:110});
 };
+
+if(motionOK() && 'IntersectionObserver' in window){
+ const reveal = new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting){
+     entry.target.classList.add('shown');
+     reveal.unobserve(entry.target);
+   }
+ });
+ document.querySelectorAll('[data-reveal]').forEach(card=>reveal.observe(card));
+ document.documentElement.classList.add('motion');
+}
