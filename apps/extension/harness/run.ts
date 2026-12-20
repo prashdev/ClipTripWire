@@ -24,7 +24,8 @@ const ROOT = join(import.meta.dirname, "..", "..", "..");
 const EXTENSION = join(ROOT, "dist", "extension-test");
 const PAGES = join(import.meta.dirname, "pages");
 const EXECUTABLE = process.env["SPIKE_BROWSER"] ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const PORT = 4176;
+/** Port for the local test pages. SPIKE_PORT overrides it, e.g. while serve.ts is running for a manual check. */
+const PORT = Number(process.env["SPIKE_PORT"] ?? 4176);
 const GRANTED = `http://granted.test:${PORT}`;
 const OTHER = `http://other.test:${PORT}`;
 const EXT_NAME = "ClipTripwire (test build)";

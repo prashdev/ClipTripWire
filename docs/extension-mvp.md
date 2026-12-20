@@ -1,6 +1,6 @@
 # Extension MVP hardening (Step 9)
 
-Status: built on the `step9/extension-mvp` branch, from `spike/extension-paste`. Not merged into `main` and not published. Tested in headless Microsoft Edge 159 only; **the manual Chrome check below has not been done yet**.
+Status: built on the `step9/extension-mvp` branch, from `spike/extension-paste`. Automated tests ran in headless Microsoft Edge 159. **The manual Chrome check below passed** (run by the maintainer on 2026-12-20, including Monaco and ChatGPT). Not published in the Chrome Web Store.
 
 This step turns the [permission spike](extension-spike.md) into a minimum usable extension without changing its permission model.
 
@@ -117,6 +117,24 @@ In current Chrome stable on Windows, with a fresh profile. Record each result in
 20. Paste the key into at least one real code editor (for example a CodeMirror or Monaco demo page) and one AI-chat composer you use, after turning those sites on. Record for each whether the warning appears and whether the chosen text is inserted correctly.
 
 Anything that fails here blocks merging into `main`.
+
+### Results
+
+Run by the maintainer on 2026-12-20, in Chrome stable on Windows.
+
+| Checks | Result |
+| --- | --- |
+| 1 to 3: set-up, listing and permissions | Passed |
+| 4 to 7: popup states, the site-access prompt, Reload page, declined access | Passed |
+| 8 to 12: keyboard, right-click and plain-text paste, the four choices, clean and large pastes | Passed |
+| 13 to 14: screen reader, hidden-warning fallback | Passed |
+| 15 to 16: rule packs, removing a site | Passed |
+| 17 to 19: restart, update, check this tab only | Passed |
+| 20: real editors | Passed in **Monaco** (code editor) and **ChatGPT**'s composer |
+
+This closes the items the automated run could not cover: Google Chrome itself, the site-access prompt, `activeTab`-only checking (spike P8), right-click Paste (P4), browser restart (P9) and real editors (P3).
+
+Only an overall pass was reported, so per-check notes and the exact Chrome version are not recorded here. Editors other than Monaco and ChatGPT remain untested.
 
 ## Files
 
