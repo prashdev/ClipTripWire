@@ -1,5 +1,6 @@
 import secretsPack from "../rules/secrets.json.js";
 import commandsPack from "../rules/commands.json.js";
+import hiddenTextPack from "../rules/hidden-text.json.js";
 import { loadPack } from "./engine/compile.js";
 import { DEFAULT_LIMITS } from "./limits.js";
 import { isHighSurrogate, LineIndex } from "./text.js";
@@ -7,6 +8,7 @@ import { InertLines } from "./inert-lines.js";
 const PACKS = new Map([
     ["secrets", loadPack(secretsPack)],
     ["commands", loadPack(commandsPack)],
+    ["hidden-text", loadPack(hiddenTextPack)],
 ]);
 export const rulePacks = [...PACKS.entries()].map(([id, rules]) => ({
     id,

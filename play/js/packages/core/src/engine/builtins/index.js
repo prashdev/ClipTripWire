@@ -7,4 +7,9 @@ import { powershellDownload } from "./powershell-download.js";
 import { encodedCommand } from "./encoded-command.js";
 import { runBoxLure } from "./run-box-lure.js";
 import { recursiveDelete } from "./recursive-delete.js";
-export const BUILTINS = new Map([keyedValue, urlPassword, pemPrivateKey, jwt, shellPipeline, powershellDownload, encodedCommand, runBoxLure, recursiveDelete].map((b) => [b.name, b]));
+import { bidiControls, invisibleChars, tagText } from "./hidden-text.js";
+export const BUILTINS = new Map([
+    keyedValue, urlPassword, pemPrivateKey, jwt,
+    shellPipeline, powershellDownload, encodedCommand, runBoxLure, recursiveDelete,
+    tagText, invisibleChars, bidiControls,
+].map((b) => [b.name, b]));

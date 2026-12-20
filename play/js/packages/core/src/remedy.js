@@ -1,8 +1,10 @@
 import { CoreError } from "./errors.js";
 import { scan } from "./scan.js";
 import { defangChanges } from "./defang.js";
+import { cleanChanges, removeLineChanges } from "./clean.js";
 export function applyRemedy(text, findings, remedy, options = {}) {
-    if (remedy !== "redact" && remedy !== "defang")
+    const build = BUILDERS[remedy];
+    if (!build)
         throw new CoreError("E_REMEDY_UNSUPPORTED");
     for (const finding of findings) {
         for (const span of finding.spans) {
@@ -10,7 +12,7 @@ export function applyRemedy(text, findings, remedy, options = {}) {
                 throw new CoreError("E_INPUT");
         }
     }
-    const changes = remedy === "redact" ? redactChanges(text, findings) : defangChanges(text, findings);
+    const changes = build(text, findings);
     changes.sort((a, b) => a.start - b.start || a.end - b.end);
     for (let i = 1; i < changes.length; i++) {
         const prev = changes[i - 1];
@@ -27,6 +29,12 @@ export function applyRemedy(text, findings, remedy, options = {}) {
     out += text.slice(cursor);
     return { text: out, changes, rescan: scan({ text: out }, options) };
 }
+const BUILDERS = {
+    redact: (text, findings) => redactChanges(text, findings),
+    defang: defangChanges,
+    clean: cleanChanges,
+    "remove-lines": removeLineChanges,
+};
 function redactChanges(text, findings) {
     const changes = [];
     for (const finding of findings) {

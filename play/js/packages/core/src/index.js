@@ -1,5 +1,6 @@
 export { scan, rulePacks } from "./scan.js";
 export { applyRemedy } from "./remedy.js";
+export { showInvisible } from "./show-invisible.js";
 export { DEFAULT_LIMITS } from "./limits.js";
 export { CoreError } from "./errors.js";
 export { checkRegexSubset } from "./pack/regex-subset.js";

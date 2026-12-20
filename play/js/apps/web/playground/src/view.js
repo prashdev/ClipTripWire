@@ -1,4 +1,5 @@
 import { DEFAULT_LIMITS } from "../../../../packages/core/src/limits.js";
+import { showInvisible } from "../../../../packages/core/src/show-invisible.js";
 export const TIMEOUT_MS = 250;
 const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low", info: "Info" };
 const BULLETS = "\u2022".repeat(7);
@@ -38,7 +39,10 @@ export function segments(text, findings, reveal) {
             continue;
         if (span.start > cursor)
             out.push({ kind: "text", text: text.slice(cursor, span.start) });
-        if (f.sensitive || reveal) {
+        if (f.category === "hidden-text") {
+            out.push({ kind: "mark", index, display: showInvisible(text.slice(span.start, span.end)), masked: false, severity: f.severity });
+        }
+        else if (f.sensitive || reveal) {
             const matched = text.slice(span.start, span.end);
             const masked = f.sensitive && !reveal;
             out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
@@ -89,7 +93,7 @@ function resultStatus(result, ruleCount) {
         return {
             tone: "complete",
             label: "Fully checked",
-            detail: `No rule matched. All ${n(ruleCount)} rules ran over the whole text. They look for specific formats and command shapes, so anything they do not know about would not be found.`,
+            detail: `No rule matched. All ${n(ruleCount)} rules ran over the whole text. They look for specific formats, command shapes and hidden characters, so anything they do not know about would not be found.`,
         };
     }
     return {
