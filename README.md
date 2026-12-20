@@ -6,7 +6,7 @@ Check it before you paste it.
 
 Website: <https://prashdev.github.io/ClipTripWire/>
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. The Chrome extension and the Windows tray app are planned: see the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0. It passed a manual check in Chrome but is not in the Chrome Web Store yet: build it with `pnpm build:extension` and load `dist/extension` unpacked. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
 
 ---
 

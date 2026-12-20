@@ -1,0 +1,13 @@
+{
+  // Used only by tools/build/extension.ts, which passes --outDir. rootDir is
+  // the repository root so emitted files keep the source layout.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "../..",
+    "rewriteRelativeImportExtensions": true,
+    "removeComments": true,
+    "newLine": "lf"
+  },
+  "include": ["src/content.ts", "src/popup.ts", "src/options.ts", "src/background.ts", "../../types/chrome-shim.d.ts"]
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>ClipTripwire</title>
+<link rel="stylesheet" href="extension.css">
+<script src="popup.js" defer></script>
+</head>
+<body class="popup">
+<main>
+  <h1>ClipTripwire</h1>
+  <p class="site">Site: <span id="site">…</span></p>
+
+  <section id="paused" class="paused" hidden aria-labelledby="paused-title">
+    <h2 id="paused-title">A paste is paused on this page</h2>
+    <p id="paused-why"></p>
+    <ul id="paused-findings"></ul>
+    <div class="buttons">
+      <button type="button" id="choose-cancel" class="primary">Cancel the paste</button>
+      <button type="button" id="choose-anyway">Paste anyway</button>
+      <button type="button" id="choose-safer" hidden>Paste safer version</button>
+    </div>
+  </section>
+
+  <p id="state" role="status" aria-live="polite"></p>
+  <div class="buttons stack">
+    <button type="button" id="reload" class="primary" hidden>Reload page</button>
+    <button type="button" id="enable" class="primary" hidden>Check pastes on this site</button>
+    <button type="button" id="once" hidden>Check this tab only, until it reloads</button>
+    <button type="button" id="disable" hidden>Stop checking pastes on this site</button>
+  </div>
+  <p class="foot"><button type="button" id="options" class="link">Settings: sites and rule packs</button></p>
+</main>
+</body>
+</html>

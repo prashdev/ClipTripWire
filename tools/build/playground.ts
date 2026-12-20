@@ -49,7 +49,7 @@ function compile(jsDir: string): void {
 }
 
 /** Replaces JSON module imports with imports of generated `<file>.json.js` scripts. */
-function inlineJsonImports(jsDir: string): void {
+export function inlineJsonImports(jsDir: string): void {
   for (const file of listFiles(jsDir)) {
     const path = join(jsDir, file);
     if (file.endsWith(".json")) {

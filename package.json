@@ -7,12 +7,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"packages/core/test/**/*.test.ts\" \"apps/web/playground/test/**/*.test.ts\"",
-    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/test/tsconfig.json && tsc -p tools/tsconfig.json && tsc -p apps/web/playground/tsconfig.json && tsc -p apps/web/playground/test/tsconfig.json",
+    "test": "node --test \"packages/core/test/**/*.test.ts\" \"apps/web/playground/test/**/*.test.ts\" \"apps/extension/test/**/*.test.ts\"",
+    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/test/tsconfig.json && tsc -p tools/tsconfig.json && tsc -p apps/web/playground/tsconfig.json && tsc -p apps/web/playground/test/tsconfig.json && tsc -p apps/extension/tsconfig.json && tsc -p apps/extension/test/tsconfig.json",
     "eval": "node tools/eval/secrets.ts && node tools/eval/commands.ts && node tools/eval/hidden-text.ts",
     "eval:write": "node tools/eval/secrets.ts --write eval/reports/secrets.md && node tools/eval/commands.ts --write eval/reports/commands.md && node tools/eval/hidden-text.ts --write eval/reports/hidden-text.md",
     "build:play": "node tools/build/playground.ts",
-    "serve:play": "node tools/dev/serve.ts"
+    "serve:play": "node tools/dev/serve.ts",
+    "build:extension": "node tools/build/extension.ts",
+    "icons:extension": "node tools/build/extension-icons.ts",
+    "spike:extension": "node tools/build/extension.ts --test && node apps/extension/harness/run.ts"
   },
   "devDependencies": {
     "typescript": "7.0.2"

@@ -34,10 +34,11 @@ declare module "node:fs" {
   export function readFileSync(path: string | URL, encoding: "utf8"): string;
   export function readFileSync(path: string | URL): Uint8Array;
   export function writeFileSync(path: string | URL, data: string, encoding: "utf8"): void;
-  export function writeFileSync(path: string | URL, data: Uint8Array): void;
+  export function writeFileSync(path: string | URL, data: Uint8Array | string): void;
   export function readdirSync(path: string | URL, options: { recursive: true }): string[];
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options: { recursive: true }): void;
+  export function mkdtempSync(prefix: string): string;
   export function rmSync(path: string, options: { recursive: true; force: true }): void;
   export function copyFileSync(from: string, to: string): void;
   export function statSync(path: string): { isFile(): boolean; isDirectory(): boolean; size: number };
@@ -63,6 +64,28 @@ declare module "node:child_process" {
     args: string[],
     options: { encoding: "utf8"; cwd?: string },
   ): { status: number | null; stdout: string; stderr: string; error?: Error };
+  export interface ReadableStream {
+    setEncoding(encoding: "utf8"): void;
+    on(event: "data", fn: (chunk: string) => void): void;
+  }
+  export interface WritableStream {
+    write(data: string): boolean;
+  }
+  export interface ChildProcess {
+    readonly stdio: (ReadableStream | WritableStream | null)[];
+    readonly exitCode: number | null;
+    on(event: "exit", fn: () => void): void;
+    kill(): boolean;
+  }
+  export function spawn(command: string, args: string[], options: { stdio: string[] }): ChildProcess;
+}
+
+declare module "node:os" {
+  export function tmpdir(): string;
+}
+
+declare module "node:vm" {
+  export function runInNewContext(code: string, context: object): unknown;
 }
 
 declare module "node:http" {
@@ -71,11 +94,12 @@ declare module "node:http" {
     method?: string;
   }
   interface ServerResponse {
-    writeHead(status: number, headers: Record<string, string>): void;
+    writeHead(status: number, headers?: Record<string, string>): ServerResponse;
     end(body?: string | Uint8Array): void;
   }
   interface Server {
     listen(port: number, host: string, callback: () => void): void;
+    close(): void;
   }
   export function createServer(handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
 }
@@ -86,6 +110,9 @@ interface ImportMeta {
   /** True when this module is the entry point, as in `node file.ts`. */
   readonly main: boolean;
 }
+
+declare function setTimeout(fn: (...args: never[]) => void, ms?: number): number;
+declare function clearTimeout(id: number | undefined): void;
 
 declare var console: {
   log(...args: unknown[]): void;

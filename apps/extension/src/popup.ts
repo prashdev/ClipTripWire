@@ -1,0 +1,196 @@
+// The toolbar popup. For the current tab it shows one of three states:
+//
+//   not enabled      "Check pastes on this site" (asks for access to that one
+//                    host, registers the content script for it, and starts it
+//                    in the open tab) or "Check this tab only" (activeTab).
+//   enabled          the content script started at page load: full protection.
+//   needs reload     the site is on, but this page was open first, so its own
+//                    scripts could see a paste before ClipTripwire. "Reload
+//                    page" fixes that.
+//
+// If a paste is paused and the page has hidden the warning, the popup shows
+// the checks that fired (titles only, never clip text) and offers the same
+// choice. The page state comes from the content script through
+// chrome.scripting, in the extension's isolated world.
+
+import { SITES_KEY, scriptFor, scriptId, storedSites } from "./sites.ts";
+import type { PageState } from "./content.ts";
+import type { Choice } from "./warning.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const ui = {
+  site: $("site"),
+  state: $("state"),
+  paused: $("paused"),
+  pausedWhy: $("paused-why"),
+  pausedFindings: $<HTMLUListElement>("paused-findings"),
+  chooseCancel: $<HTMLButtonElement>("choose-cancel"),
+  chooseAnyway: $<HTMLButtonElement>("choose-anyway"),
+  chooseSafer: $<HTMLButtonElement>("choose-safer"),
+  reload: $<HTMLButtonElement>("reload"),
+  enable: $<HTMLButtonElement>("enable"),
+  once: $<HTMLButtonElement>("once"),
+  disable: $<HTMLButtonElement>("disable"),
+  options: $<HTMLButtonElement>("options"),
+};
+
+interface Site {
+  tabId: number;
+  /** Host permission pattern, e.g. https://example.com/* (all ports, one scheme). */
+  pattern: string;
+}
+
+let site: Site | null = null;
+/** When the test harness opens this page in a tab, it names the page it stands for. */
+const harnessUrl = new URLSearchParams(location.search).get("tabUrl");
+
+async function findTab(): Promise<chrome.tabs.Tab | undefined> {
+  if (harnessUrl) return (await chrome.tabs.query({ url: harnessUrl }))[0];
+  return (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+}
+
+async function pageState(tabId: number): Promise<PageState | null> {
+  try {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => (globalThis as { __cliptripwire?: { state(): unknown } }).__cliptripwire?.state() ?? null,
+    });
+    return (frame?.result as PageState | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function show(...buttons: HTMLButtonElement[]): void {
+  for (const b of [ui.reload, ui.enable, ui.once, ui.disable]) b.hidden = !buttons.includes(b);
+}
+
+function drawPaused(state: PageState | null): void {
+  const p = state?.paused;
+  ui.paused.hidden = !p;
+  if (!p) return;
+  ui.pausedWhy.textContent = p.hidden
+    ? `${p.summary} The page hid ClipTripwire's warning, so the choice is here instead.`
+    : `${p.summary} The warning is open on the page; you can also choose here.`;
+  ui.pausedFindings.replaceChildren();
+  for (const f of p.findings) {
+    const item = document.createElement("li");
+    item.append(document.createTextNode(`${f.severity}: ${f.title}`));
+    const code = document.createElement("code");
+    code.textContent = f.ruleId;
+    item.append(code);
+    ui.pausedFindings.append(item);
+  }
+  ui.chooseSafer.hidden = !p.safer;
+  if (p.safer) ui.chooseSafer.textContent = p.safer;
+}
+
+async function render(): Promise<void> {
+  const tab = await findTab();
+  const url = tab?.url ? new URL(tab.url) : null;
+  if (!tab?.id || !url || (url.protocol !== "https:" && url.protocol !== "http:")) {
+    ui.site.textContent = "none";
+    ui.state.textContent = "ClipTripwire can only check pastes on web pages.";
+    show();
+    return;
+  }
+  site = { tabId: tab.id, pattern: `${url.protocol}//${url.hostname}/*` };
+  ui.site.textContent = url.hostname;
+
+  const granted = await chrome.permissions.contains({ origins: [site.pattern] });
+  const registered = (await chrome.scripting.getRegisteredContentScripts({ ids: [scriptId(site.pattern)] })).length > 0;
+  const state = await pageState(tab.id);
+  drawPaused(state);
+
+  if (granted && registered) {
+    if (state?.full) {
+      ui.state.textContent = "Checking pastes on this site.";
+      show(ui.disable);
+    } else {
+      ui.state.textContent =
+        "Checking new pastes, but this page was open before ClipTripwire started, so its own scripts could see a paste first. Reload the page for full protection.";
+      show(ui.reload, ui.disable);
+    }
+  } else if (state) {
+    ui.state.textContent = "Checking pastes in this tab until it reloads. Other pages on this site are not checked.";
+    show(ui.enable);
+  } else {
+    ui.state.textContent = "Pastes on this site are not checked.";
+    show(ui.enable, ui.once);
+  }
+}
+
+async function inject(tabId: number): Promise<boolean> {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function enable(): Promise<void> {
+  if (!site) return;
+  const { tabId, pattern } = site;
+  // permissions.request must be the first call in the click handler, while
+  // Chrome still counts it as a user gesture.
+  const granted = await chrome.permissions.request({ origins: [pattern] });
+  if (!granted) {
+    ui.state.textContent = "Not turned on: site access was not granted.";
+    return;
+  }
+  if ((await chrome.scripting.getRegisteredContentScripts({ ids: [scriptId(pattern)] })).length === 0) {
+    await chrome.scripting.registerContentScripts([scriptFor(pattern)]);
+  }
+  const sites = await storedSites();
+  if (!sites.includes(pattern)) await chrome.storage.local.set({ [SITES_KEY]: [...sites, pattern] });
+  await inject(tabId);
+  await render();
+}
+
+async function disable(): Promise<void> {
+  if (!site) return;
+  const { pattern } = site;
+  await chrome.scripting.unregisterContentScripts({ ids: [scriptId(pattern)] }).catch(() => undefined);
+  await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
+  await chrome.storage.local.set({ [SITES_KEY]: (await storedSites()).filter((p) => p !== pattern) });
+  await render();
+  ui.state.textContent = "Stopped. Pages already open keep checking until they reload.";
+}
+
+async function once(): Promise<void> {
+  if (!site) return;
+  const ok = await inject(site.tabId);
+  if (ok) await render();
+  else ui.state.textContent = "Could not start in this tab.";
+}
+
+async function reload(): Promise<void> {
+  if (!site) return;
+  await chrome.tabs.reload(site.tabId);
+  if (harnessUrl) setTimeout(() => void render(), 800);
+  else window.close();
+}
+
+async function choose(choice: Choice): Promise<void> {
+  if (!site) return;
+  const tabId = site.tabId;
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (c: Choice) => (globalThis as { __cliptripwire?: { choose(c: Choice): boolean } }).__cliptripwire?.choose(c) ?? false,
+    args: [choice],
+  });
+  await chrome.action.setBadgeText({ tabId, text: "" });
+  if (harnessUrl) await render();
+  else window.close(); // the page gets focus back, and the content script finishes the paste
+}
+
+ui.enable.addEventListener("click", () => void enable());
+ui.disable.addEventListener("click", () => void disable());
+ui.once.addEventListener("click", () => void once());
+ui.reload.addEventListener("click", () => void reload());
+ui.chooseCancel.addEventListener("click", () => void choose("cancel"));
+ui.chooseAnyway.addEventListener("click", () => void choose("anyway"));
+ui.chooseSafer.addEventListener("click", () => void choose("safer"));
+ui.options.addEventListener("click", () => void chrome.runtime.openOptionsPage());
+void render();
