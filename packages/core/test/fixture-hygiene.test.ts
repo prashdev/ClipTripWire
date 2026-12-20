@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
 import { commandFixtures } from "../fixtures/commands.fixtures.ts";
+import { hiddenTextFixtures } from "../fixtures/hidden-text.fixtures.ts";
 import { CORE_DIR, readCoreFile } from "./helpers.ts";
 
 // Architecture section 10.2. Fixtures must be synthetic, and must not hold a
@@ -81,6 +82,14 @@ describe("fixture hygiene", () => {
     });
   }
 
+  for (const fixture of hiddenTextFixtures) {
+    it(`${fixture.id} uses only reserved hosts`, () => {
+      for (const host of hostsIn(fixture.text)) {
+        assert.match(host, RESERVED_HOST, `${fixture.id} uses ${host}`);
+      }
+    });
+  }
+
   it("commands.fixtures.ts holds no dangerous command whole", () => {
     const source = readCoreFile("fixtures/commands.fixtures.ts").toLowerCase();
     for (const literal of FORBIDDEN_COMMAND_LITERALS) {
@@ -89,13 +98,32 @@ describe("fixture hygiene", () => {
   });
 
   it("has unique fixture IDs", () => {
-    const ids = [...secretFixtures, ...commandFixtures].map((f) => f.id);
+    const ids = [...secretFixtures, ...commandFixtures, ...hiddenTextFixtures].map((f) => f.id);
     assert.equal(new Set(ids).size, ids.length);
   });
 
   it("explains every known false positive", () => {
-    for (const fixture of [...secretFixtures, ...commandFixtures].filter((f) => f.kind === "known-false-positive")) {
+    for (const fixture of [...secretFixtures, ...commandFixtures, ...hiddenTextFixtures].filter((f) => f.kind === "known-false-positive")) {
       assert.ok((fixture.why ?? "").length > 20, `${fixture.id} has no explanation`);
     }
   });
+});
+
+// Invisible, joiner, variation-selector, tag and bidi characters must be
+// written as escapes in source, so a reviewer can see them (Trojan Source,
+// threat model T1.3, applies to this repository too).
+const RAW_HIDDEN = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+
+describe("source files hold no raw hidden characters", () => {
+  const roots = ["src", "fixtures", "test", "rules"];
+  for (const dir of roots) {
+    const files = readdirSync(join(CORE_DIR, dir), { recursive: true }).filter((f) => /\.(ts|json)$/.test(f));
+    for (const file of files) {
+      it(`${dir}/${file}`, () => {
+        const source = readCoreFile(join(dir, file));
+        const at = source.search(RAW_HIDDEN);
+        assert.equal(at, -1, `raw hidden character at offset ${at}`);
+      });
+    }
+  }
 });

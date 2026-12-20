@@ -1,11 +1,11 @@
 // applyRemedy(): builds a safer version of the clip from findings, and scans
 // the result again so the caller can show whether it is actually clean.
-// Implemented: `redact` and `defang`. `clean` and `remove-lines` come with
-// the packs that need them.
+// Implemented: `redact`, `defang`, `clean` and `remove-lines`.
 
 import { CoreError } from "./errors.ts";
 import { scan } from "./scan.ts";
 import { defangChanges } from "./defang.ts";
+import { cleanChanges, removeLineChanges } from "./clean.ts";
 import type { Finding, RemedyChange, RemedyKind, RemedyResult, ScanOptions } from "./types.ts";
 
 export function applyRemedy(
@@ -14,14 +14,15 @@ export function applyRemedy(
   remedy: RemedyKind,
   options: ScanOptions = {},
 ): RemedyResult {
-  if (remedy !== "redact" && remedy !== "defang") throw new CoreError("E_REMEDY_UNSUPPORTED");
+  const build = BUILDERS[remedy];
+  if (!build) throw new CoreError("E_REMEDY_UNSUPPORTED");
   for (const finding of findings) {
     for (const span of finding.spans) {
       if (span.start < 0 || span.end > text.length || span.start > span.end) throw new CoreError("E_INPUT");
     }
   }
 
-  const changes: RemedyChange[] = remedy === "redact" ? redactChanges(text, findings) : defangChanges(text, findings);
+  const changes = build(text, findings);
   changes.sort((a, b) => a.start - b.start || a.end - b.end);
   for (let i = 1; i < changes.length; i++) {
     const prev = changes[i - 1];
@@ -39,6 +40,13 @@ export function applyRemedy(
 
   return { text: out, changes, rescan: scan({ text: out }, options) };
 }
+
+const BUILDERS: Partial<Record<string, (text: string, findings: readonly Finding[]) => RemedyChange[]>> = {
+  redact: (text, findings) => redactChanges(text, findings),
+  defang: defangChanges,
+  clean: cleanChanges,
+  "remove-lines": removeLineChanges,
+};
 
 function redactChanges(text: string, findings: readonly Finding[]): RemedyChange[] {
   const changes: RemedyChange[] = [];

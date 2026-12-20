@@ -29,7 +29,7 @@ const MATCHER_FIELDS: Record<string, string[]> = {
   keywords: ["type", "words", "caseInsensitive", "wholeWord"],
   builtin: ["type", "name", "params"],
 };
-const RULE_ID = /^[a-z]+(?:\.[a-z0-9-]{1,60}){1}$/;
+const RULE_ID = /^[a-z][a-z-]{0,15}\.[a-z0-9-]{1,60}$/;
 const PACK_ID = /^[a-z-]{1,32}$/;
 const SEMVER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const FIXTURE_PATH = /^fixtures\/[a-z0-9-]{1,40}\.fixtures\.ts$/;
@@ -182,6 +182,9 @@ export function validatePack(input: unknown): PackIssue[] {
     }
 
     if (!RULE_ID.test(ruleId) || ruleId.length > 64) issue("id", "must be category.name in lower case, at most 64 characters");
+    if (typeof rule["category"] === "string" && !ruleId.startsWith(`${rule["category"]}.`)) {
+      issue("id", "must start with the rule's category and a dot");
+    }
     if (ids.has(ruleId)) issue("id", "is not unique");
     ids.add(ruleId);
     if ("category" in rule && !isStringIn(rule["category"], CATEGORIES)) issue("category", `must be one of ${CATEGORIES.join(", ")}`);

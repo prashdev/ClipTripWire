@@ -8,6 +8,7 @@
 //   clip text, and sensitive matches are masked unless the user reveals them.
 
 import { DEFAULT_LIMITS } from "../../../../packages/core/src/limits.ts";
+import { showInvisible } from "../../../../packages/core/src/show-invisible.ts";
 import type { Finding, ScanResult, Severity } from "../../../../packages/core/src/index.ts";
 
 /** Hard stop for one scan in the worker (architecture section 9). */
@@ -60,6 +61,8 @@ export type Segment =
  * Splits `text` into plain runs and highlighted matches. Sensitive matches are
  * masked unless `reveal` is true. A finding that does not fit the text (the
  * text changed since the scan) is left out rather than drawn in the wrong place.
+ * Hidden-text matches draw as nothing, so they are shown spelt out instead:
+ * tag characters as the text they encode, other characters by name.
  *
  * Findings of different kinds can overlap, such as a password inside a
  * command. Where they do, the outer highlight is drawn and any sensitive
@@ -84,7 +87,10 @@ export function segments(text: string, findings: readonly Finding[], reveal: boo
   for (const { f, index, span } of marks) {
     if (!span || span.start < cursor) continue;
     if (span.start > cursor) out.push({ kind: "text", text: text.slice(cursor, span.start) });
-    if (f.sensitive || reveal) {
+    if (f.category === "hidden-text") {
+      // Hidden text draws as nothing, so show what it is instead.
+      out.push({ kind: "mark", index, display: showInvisible(text.slice(span.start, span.end)), masked: false, severity: f.severity });
+    } else if (f.sensitive || reveal) {
       const matched = text.slice(span.start, span.end);
       const masked = f.sensitive && !reveal;
       out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
@@ -154,7 +160,7 @@ function resultStatus(result: ScanResult, ruleCount: number): StatusView {
     return {
       tone: "complete",
       label: "Fully checked",
-      detail: `No rule matched. All ${n(ruleCount)} rules ran over the whole text. They look for specific formats and command shapes, so anything they do not know about would not be found.`,
+      detail: `No rule matched. All ${n(ruleCount)} rules ran over the whole text. They look for specific formats, command shapes and hidden characters, so anything they do not know about would not be found.`,
     };
   }
   return {

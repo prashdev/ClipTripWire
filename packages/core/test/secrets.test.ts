@@ -2,12 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { scan, rulePacks } from "../src/index.ts";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
-import { sortExpected } from "./helpers.ts";
+import { sortExpected, STEADY } from "./helpers.ts";
 
 describe("secrets detector against synthetic fixtures", () => {
   for (const fixture of secretFixtures) {
     it(`${fixture.kind}: ${fixture.id}`, () => {
-      const result = scan({ text: fixture.text });
+      const result = scan({ text: fixture.text }, STEADY);
       assert.equal(result.status, "complete");
       const got = result.findings.map((f) => {
         const span = f.spans[0];
@@ -22,7 +22,7 @@ describe("secrets detector against synthetic fixtures", () => {
 describe("finding shape", () => {
   const fixture = secretFixtures.find((f) => f.id === "aws-terminal-pair");
   assert.ok(fixture);
-  const result = scan({ text: fixture.text });
+  const result = scan({ text: fixture.text }, STEADY);
   const secretFinding = result.findings.find((f) => f.ruleId === "secret.aws-secret-access-key");
   const keyIdFinding = result.findings.find((f) => f.ruleId === "secret.aws-access-key-id");
 
@@ -60,7 +60,7 @@ describe("finding shape", () => {
   it("raises the key ID to high severity when its secret is nearby", () => {
     assert.ok(keyIdFinding);
     assert.equal(keyIdFinding.severity, "high");
-    const alone = scan({ text: "For example, AKIAIOSFODNN7EXAMPLE is the format." });
+    const alone = scan({ text: "For example, AKIAIOSFODNN7EXAMPLE is the format." }, STEADY);
     assert.equal(alone.findings[0]?.severity, "medium");
   });
 

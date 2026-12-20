@@ -1,5 +1,6 @@
 export { scan, rulePacks } from "./scan.ts";
 export { applyRemedy } from "./remedy.ts";
+export { showInvisible } from "./show-invisible.ts";
 export { DEFAULT_LIMITS } from "./limits.ts";
 export { CoreError, type ErrorCode } from "./errors.ts";
 export { checkRegexSubset } from "./pack/regex-subset.ts";

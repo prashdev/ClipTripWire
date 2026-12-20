@@ -100,3 +100,13 @@ export function asciiBase64(text: string): string {
   }
   return out;
 }
+
+/**
+ * Spells `ascii` in Unicode tag characters (U+E0020 to U+E007E), which most
+ * software draws as nothing at all. Used to build hidden-text fixtures.
+ */
+export function tags(ascii: string): string {
+  let out = "";
+  for (let i = 0; i < ascii.length; i++) out += String.fromCodePoint(0xe0000 + ascii.charCodeAt(i));
+  return out;
+}

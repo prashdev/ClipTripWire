@@ -3,6 +3,7 @@
 
 import secretsPack from "../rules/secrets.json" with { type: "json" };
 import commandsPack from "../rules/commands.json" with { type: "json" };
+import hiddenTextPack from "../rules/hidden-text.json" with { type: "json" };
 import { loadPack, type CompiledRule } from "./engine/compile.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { isHighSurrogate, LineIndex } from "./text.ts";
@@ -22,6 +23,7 @@ import type { RawMatch } from "./engine/builtins/index.ts";
 const PACKS: ReadonlyMap<string, CompiledRule[]> = new Map([
   ["secrets", loadPack(secretsPack)],
   ["commands", loadPack(commandsPack)],
+  ["hidden-text", loadPack(hiddenTextPack)],
 ]);
 
 export const rulePacks: readonly RulePackInfo[] = [...PACKS.entries()].map(([id, rules]) => ({

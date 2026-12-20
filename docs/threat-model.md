@@ -59,7 +59,7 @@ This is the threat ClipTripwire exists for. It also includes content designed to
 - `hidden-text` rules detect invisible code points, including the Unicode tag block, zero-width characters and bidi controls, and report how many there are and where.
 - The engine decodes tag-character runs back to the text they spell, so the user can see the hidden sentence (arch 3.4: shown through spans, never stored in the finding).
 - HTML-only content, present in `text/html` but not in `text/plain`, is reported as hidden (arch 3.5).
-- A rule family flags visible text that reads as instructions to a model ("ignore previous instructions", "you are now", "system prompt") when the destination is an AI chat. These are low-confidence, low-severity findings, because the same phrases appear innocently in articles about prompt injection.
+- A rule family flags visible text that reads as instructions to a model ("ignore previous instructions", "you are now", "system prompt") when the destination is an AI chat. No surface passes a destination yet, so for now the rule always runs at info severity, which the extension and desktop app do not show (arch 5.2). These are low-confidence, low-severity findings, because the same phrases appear innocently in articles about prompt injection.
 - The `clean` remedy strips invisible characters and HTML-only text.
 
 **ClipTripwire itself cannot be prompt-injected.** The engine has no language model and does not interpret text as instructions. It matches patterns. Any future proposal to add a model to the detection path must keep it on the device and needs its own decision and threat-model update.

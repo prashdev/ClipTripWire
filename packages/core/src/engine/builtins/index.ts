@@ -11,9 +11,14 @@ import { powershellDownload } from "./powershell-download.ts";
 import { encodedCommand } from "./encoded-command.ts";
 import { runBoxLure } from "./run-box-lure.ts";
 import { recursiveDelete } from "./recursive-delete.ts";
+import { bidiControls, invisibleChars, tagText } from "./hidden-text.ts";
 
 export const BUILTINS: ReadonlyMap<string, Builtin> = new Map(
-  [keyedValue, urlPassword, pemPrivateKey, jwt, shellPipeline, powershellDownload, encodedCommand, runBoxLure, recursiveDelete].map(
+  [
+    keyedValue, urlPassword, pemPrivateKey, jwt,
+    shellPipeline, powershellDownload, encodedCommand, runBoxLure, recursiveDelete,
+    tagText, invisibleChars, bidiControls,
+  ].map(
     (b) => [b.name, b],
   ),
 );

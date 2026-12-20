@@ -2,6 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { STEADY } from "../../../../packages/core/test/helpers.ts";
 import { scan } from "../../../../packages/core/src/index.ts";
 import { CANARY, SAMPLES } from "../src/samples.ts";
 import { readText } from "./helpers.ts";
@@ -13,10 +14,10 @@ function sample(id: string) {
 }
 
 describe("playground samples", () => {
-  it("are the five the playground promises", () => {
+  it("are the seven the playground promises", () => {
     assert.deepEqual(
       SAMPLES.map((s) => s.id),
-      ["secret-in-log", "clean-text", "near-miss", "fake-check", "everyday-commands"],
+      ["secret-in-log", "clean-text", "near-miss", "fake-check", "everyday-commands", "hidden-instruction", "emoji-and-scripts"],
     );
   });
 
@@ -36,10 +37,29 @@ describe("playground samples", () => {
     assert.ok(result.findings.every((f) => f.severity === "high"));
   });
 
+  it("hidden instruction trips the tag characters and the reversed file name", () => {
+    const result = scan({ text: sample("hidden-instruction").text }, STEADY);
+    assert.equal(result.status, "complete");
+    assert.deepEqual(result.findings.map((f) => f.ruleId), ["hidden-text.tag-characters", "hidden-text.bidi-control"]);
+  });
+
+  it("emoji and scripts trip nothing", () => {
+    const result = scan({ text: sample("emoji-and-scripts").text }, STEADY);
+    assert.equal(result.status, "complete");
+    assert.deepEqual(result.findings, []);
+  });
+
   it("everyday commands trip nothing", () => {
     const result = scan({ text: sample("everyday-commands").text }, { budgetMs: 60_000 });
     assert.equal(result.status, "complete");
     assert.deepEqual(result.findings, []);
+  });
+
+  it("hold no raw hidden or direction characters in playground source", () => {
+    const raw = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+    for (const file of ["src/samples.ts", "src/view.ts", "src/main.ts", "index.html"]) {
+      assert.equal(readText(`apps/web/playground/${file}`).search(raw), -1, file);
+    }
   });
 
   it("start with the SYNTHETIC header", () => {
@@ -60,7 +80,7 @@ describe("playground samples", () => {
 
   it("secret in a log trips the key pair and the URL password", () => {
     const { text } = sample("secret-in-log");
-    const result = scan({ text });
+    const result = scan({ text }, STEADY);
     assert.equal(result.status, "complete");
     assert.deepEqual(
       result.findings.map((f) => f.ruleId),
@@ -73,7 +93,7 @@ describe("playground samples", () => {
   it("plants the canary inside a secret, exactly once", () => {
     const { text } = sample("secret-in-log");
     assert.equal(text.split(CANARY).length, 2);
-    const result = scan({ text });
+    const result = scan({ text }, STEADY);
     const urlPassword = result.findings.find((f) => f.ruleId === "secret.url-password");
     const span = urlPassword?.spans[0];
     assert.ok(span);
@@ -82,7 +102,7 @@ describe("playground samples", () => {
 
   for (const id of ["clean-text", "near-miss"]) {
     it(`${id} is fully checked with no findings`, () => {
-      const result = scan({ text: sample(id).text });
+      const result = scan({ text: sample(id).text }, STEADY);
       assert.equal(result.status, "complete");
       assert.deepEqual(result.findings, []);
     });

@@ -2,9 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { applyRemedy, scan } from "../src/index.ts";
+import { applyRemedy, scan, showInvisible } from "../src/index.ts";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
 import { commandFixtures } from "../fixtures/commands.fixtures.ts";
+import { hiddenTextFixtures } from "../fixtures/hidden-text.fixtures.ts";
 import { CORE_DIR, readCoreFile } from "./helpers.ts";
 
 // Architecture section 6.3: the no-network check, the canary test and the
@@ -89,10 +90,10 @@ describe("engine makes no calls at run time", () => {
     }
 
     try {
-      for (const fixture of [...secretFixtures, ...commandFixtures]) {
+      for (const fixture of [...secretFixtures, ...commandFixtures, ...hiddenTextFixtures]) {
         const result = scan({ text: fixture.text });
-        applyRemedy(fixture.text, result.findings, "redact");
-        applyRemedy(fixture.text, result.findings, "defang");
+        for (const remedy of ["redact", "defang", "clean", "remove-lines"] as const) applyRemedy(fixture.text, result.findings, remedy);
+        showInvisible(fixture.text);
       }
     } finally {
       for (const [name, value] of saved) g[name] = value;

@@ -6,6 +6,15 @@
 
 import { applyRemedy, CoreError, rulePacks, scan } from "../../../../packages/core/src/index.ts";
 import type { RulePackInfo, ScanResult } from "../../../../packages/core/src/index.ts";
+import { TIMEOUT_MS } from "./view.ts";
+
+/**
+ * The engine's own default budget (50 ms) is for the extension's synchronous
+ * paste handler. Here the engine runs in a worker that the page stops after
+ * TIMEOUT_MS, so it may use most of that time; a cold first scan on a slow
+ * machine would otherwise skip rules and report "Cut short" needlessly.
+ */
+const OPTIONS = { budgetMs: TIMEOUT_MS - 50 };
 
 export type EngineRequest =
   | { id: number; kind: "ping" }
@@ -45,12 +54,12 @@ export function handleRequest(data: unknown): EngineResponse {
       case "ping":
         return { id: req.id, kind: "ready", packs: rulePacks.map((p) => ({ ...p, ruleIds: [...p.ruleIds] })) };
       case "scan":
-        return { id: req.id, kind: "scan", result: scan({ text: req.text, context: CONTEXT }) };
+        return { id: req.id, kind: "scan", result: scan({ text: req.text, context: CONTEXT }, OPTIONS) };
       case "redact": {
         // Scan again here rather than trusting findings sent from the page,
         // so a redaction always matches the text it is applied to.
-        const { findings } = scan({ text: req.text, context: CONTEXT });
-        const remedy = applyRemedy(req.text, findings, "redact");
+        const { findings } = scan({ text: req.text, context: CONTEXT }, OPTIONS);
+        const remedy = applyRemedy(req.text, findings, "redact", OPTIONS);
         return { id: req.id, kind: "redact", text: remedy.text, changes: remedy.changes.length, rescan: remedy.rescan };
       }
     }

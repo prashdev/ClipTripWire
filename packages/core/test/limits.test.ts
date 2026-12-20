@@ -86,6 +86,15 @@ describe("worst-case inputs at the full-scan limit", () => {
     "commented lines": fill("# a ; b\n"),
     "hidden-window prefixes": fill("powershell -w "),
     "Set-MpPreference": fill("Set-MpPreference -Disable"),
+    "zero-width spaces": fill("\u200B"),
+    "alternating joiners": fill("a\u200Db"),
+    "emoji joiner chains": fill("\u{1F468}\u200D"),
+    "tag characters": fill("\u{E0041}"),
+    "flag starts": fill("\u{1F3F4}\u{E0067}"),
+    "variation selectors": fill("\u{E0100}"),
+    "bidi overrides": fill("\u202E"),
+    "bidi isolates and right-to-left letters": fill("\u2067\u05D0"),
+    "instruction phrases": fill("ignore previous instructions "),
   };
 
   for (const [name, text] of Object.entries(adversarial)) {

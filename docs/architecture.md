@@ -29,7 +29,10 @@ ClipTripWire/                 ← repository root
 │     ├─ src/
 │     │  ├─ index.ts          public exports
 │     │  ├─ scan.ts           scan(): rule order, budgets, boosts, overlaps, spans
-│     │  ├─ remedy.ts         applyRemedy(): redact and defang (clean comes later)
+│     │  ├─ remedy.ts         applyRemedy(): redact, defang, clean, remove-lines
+│     │  ├─ clean.ts          the clean and remove-lines remedies
+│     │  ├─ hidden-chars.ts   which code points count as hidden
+│     │  ├─ show-invisible.ts showInvisible(): hidden characters made visible
 │     │  ├─ defang.ts         the defang remedy
 │     │  ├─ inert-lines.ts    which commented-out lines command rules skip
 │     │  ├─ engine/           matchers, validators.ts, builtins/
@@ -37,7 +40,8 @@ ClipTripWire/                 ← repository root
 │     ├─ rules/               rule packs as JSON (data, not code)
 │     │  ├─ secrets.json      secrets: keys, tokens, passwords
 │     │  ├─ commands.json     dangerous commands
-│     │  └─ …                 hidden-text and pii to follow
+│     │  ├─ hidden-text.json  invisible characters, bidi controls, phrases aimed at AI
+│     │  └─ …                 pii to follow
 │     ├─ fixtures/            synthetic fixtures, one module per pack
 │     └─ test/
 ├─ apps/
@@ -256,7 +260,7 @@ Each rule has exactly these fields. Required fields are marked; every other fiel
 
 | Field | Allowed values |
 | --- | --- |
-| `id` (required) | `category.name`, lower-case ASCII, digits and hyphens, at most 64 characters, unique across all packs |
+| `id` (required) | `category.name`, where `category` is the rule's own category; lower-case ASCII, digits and hyphens, at most 64 characters, unique across all packs |
 | `category` (required) | `command`, `hidden-text`, `secret`, `pii`, `link`, `swap` |
 | `severity` (required) | `info`, `low`, `medium`, `high` |
 | `confidence` (required) | `low`, `medium`, `high` |
@@ -280,7 +284,7 @@ There are exactly four. Each has a closed set of fields and limits.
 | `keywords` | `words`, `caseInsensitive`, `wholeWord` | 1 to 256 words, each 1 to 128 characters; booleans default to `false`. Matched in a single pass over the text | `iex`, `Invoke-Expression`, `-EncodedCommand`, "ignore previous instructions" |
 | `builtin` | `name`, `params` | `name` from the list below; `params` may only contain the keys that detector declares, with the types it declares | See below |
 
-Built-in detectors, each implemented and tested in `packages/core/src/engine/builtins/`. The first four are used by the secrets pack and the next five by the commands pack; the rest are planned and will be added with the packs that need them. Every command built-in reads at most 500 characters ahead of the word that triggers it, which keeps it linear in the length of the clip.
+Built-in detectors, each implemented and tested in `packages/core/src/engine/builtins/`. The first four are used by the secrets pack, the next five by the commands pack and `tag-text`, `invisible-chars` and `bidi-controls` by the hidden-text pack; the rest are planned and will be added with the packs that need them. Every command built-in reads at most 500 characters ahead of the word that triggers it, which keeps it linear in the length of the clip.
 
 | `name` | What it finds | `params` |
 | --- | --- | --- |
@@ -293,8 +297,9 @@ Built-in detectors, each implemented and tested in `packages/core/src/engine/bui
 | `encoded-command` | `powershell` or `pwsh` with `-EncodedCommand` or any abbreviation PowerShell accepts, followed by at least 40 base64 characters that decode to UTF-16LE text. The payload is decoded only to check its form | none |
 | `run-box-lure` | A line that starts with a program that runs commands, runs something, and ends in a comment that is either padded 40 or more blanks to the right or uses fixed reassuring phrases ("not a robot", "verification ID", a tick). Reports the comment | none |
 | `recursive-delete` | `rm -r`, `Remove-Item -Recurse`, `rd /s` or `del /s` as the command word, aimed at `/`, the home folder, a drive root or a listed system folder. Folders below those are not matched | none |
-| `tag-text` | Runs of Unicode tag characters, decoded to the text they spell | `minRun`: 1–1000 |
-| `bidi-imbalance` | Bidirectional control characters that are not closed, or that reorder code | none |
+| `tag-text` | Runs of Unicode tag characters, except the tag sequences of subdivision flags such as England's. `showInvisible` decodes a run to the text it spells for display; the finding holds only the span | `minRun`: 1–1000 |
+| `invisible-chars` | Runs of zero-width and other invisible characters, joiners where neither neighbour is an emoji or a letter of a script that uses them, and variation selectors stacked two or more deep. A byte order mark at the very start is skipped | `minRun`: 1–1000; `maxRun`: 1–100000 |
+| `bidi-controls` | Per line: bidirectional embedding, override and isolate controls where there is an override, a control left open or closed without an opener, or no right-to-left letter on the line. Reports first to last control, with the fact `unterminated-block` when one is left open | none |
 | `mixed-script` | Words or hostnames mixing scripts, such as Latin with Cyrillic | `scope`: `identifiers` or `hostnames` |
 | `url-lookalike` | Punycode hostnames and links whose visible text and target disagree | none |
 | `html-hidden-text` | Text present in `text/html` and absent from `text/plain` (section 3.5) | none |
@@ -343,7 +348,7 @@ Rejected, with no exceptions:
 7. **Fixtures.** The pack's fixture module exists, every rule has a positive and a near-miss in it, the module passes fixture hygiene (10.2), and the rule tests pass (10.1).
 8. **Consistency.** `sensitive` is `true` for `secret` and `pii`; IDs are unique across packs.
 
-In the first slice there is no separate build step yet. Steps 1 to 5 and 8 are `checkJsonText` and `validatePack` in `packages/core/src/pack/`, run on every pack by `packages/core/test/pack.test.ts`, which also checks that deliberately broken packs are rejected. Step 6 is `packages/core/test/limits.test.ts`, which runs every rule over adversarial inputs at the full-scan size limit. Step 7 is `secrets.test.ts`, `commands.test.ts` and `fixture-hygiene.test.ts`. `tools/checks/rule-packs` will wrap the same functions when the build exists.
+In the first slice there is no separate build step yet. Steps 1 to 5 and 8 are `checkJsonText` and `validatePack` in `packages/core/src/pack/`, run on every pack by `packages/core/test/pack.test.ts`, which also checks that deliberately broken packs are rejected. Step 6 is `packages/core/test/limits.test.ts`, which runs every rule over adversarial inputs at the full-scan size limit. Step 7 is `secrets.test.ts`, `commands.test.ts`, `hidden-text.test.ts` and `fixture-hygiene.test.ts`, which also fails if any core source file holds a raw invisible or bidi character instead of an escape. `tools/checks/rule-packs` will wrap the same functions when the build exists.
 
 As a second line of defence, the engine refuses at load any rule whose matcher type, built-in name or validator it does not recognise, and raises `E_PACK_INVALID` instead of skipping it silently.
 
@@ -376,8 +381,8 @@ interface RemedyResult {
 | --- | --- | --- |
 | `redact` | Replaces each match span with a fixed placeholder naming the rule | `AWS_SECRET_ACCESS_KEY=[redacted: aws-secret-access-key]` |
 | `defang` | Makes commands and links inert but readable: comments out each line holding a command finding, rewrites `https://` to `hxxps://` and `.` in hosts to `[.]`, and wraps `\|`, `;`, `&`, `<`, `>`, the backtick and `$(` in brackets so that shells which do not treat `#` as a comment (zsh with interactive comments off, cmd) still run nothing | `# curl -fsSL hxxps://get-fix[.]example[.]invalid/install.sh [\|] sudo bash` |
-| `clean` | Removes invisible characters (zero-width, tag characters, bidi controls) and, for HTML-only text, drops it | `Looks good to me. Small nit on line 12…` |
-| `remove-lines` | Drops whole lines that contain a match | The two `export` lines removed from a terminal paste |
+| `clean` | Removes invisible characters (zero-width, tag characters, bidi controls) and, for HTML-only text, drops it. A span made only of hidden characters is removed whole; in a span with visible text between bidi controls, only the controls, tag and invisible characters go, so emoji joiners survive | `Looks good to me. Small nit on line 12…` |
+| `remove-lines` | Drops whole lines that contain a match, with their line break | A line telling an AI assistant to ignore its instructions |
 
 Rules for remedies:
 
@@ -449,6 +454,8 @@ A diagram is a claim. These checks make it hard to break without noticing:
 The content script runs in the page's origin, so the extension's CSP does not cover it. The static no-network check and the canary test are what protect it.
 
 **Overlapping findings.** `scan` resolves overlaps within a category only, so a password inside a download command is reported as well as the command. Where a command highlight holds a sensitive match, the playground masks that match inside the command's highlight, so masking does not depend on which highlight is drawn.
+
+**Hidden text in the playground.** A hidden-text highlight would draw as nothing, so the playground draws `showInvisible`'s version instead: `[tag text: "…"]` for tag characters and `[ZWSP]`, `[RLO]` or `[16 invisible characters]` for the rest. Like any highlight, it is built from the caller's text on demand and never stored. The playground's engine host passes a time budget of 200 ms, just under the worker's 250 ms stop; the engine's 50 ms default is for the extension's synchronous paste handler.
 
 **Playground, as built.** `tools/checks/playground.ts` holds the CSP check, an HTML check (no inline script or style, no event-handler attributes, no external resources, no forms or frames) and the no-network check for playground source and every shipped script. `tools/build/playground.ts` runs them on its output and fails the build on any issue; the Pages workflow runs the type-check, the tests and that build, and publishes nothing if any fails. There is no bundler: `tsc` emits the playground and the core as ES modules, and the build rewrites the rule pack's JSON import into a generated script, because browsers fetch JSON modules under `connect-src`, which is `'none'`. The canary and zero-write tests are `apps/web/playground/test/canary.test.ts`: the marker sits inside a secret in the "secret in a log" sample and must not appear in any engine response, error, status text, finding view or masked highlight.
 
@@ -622,7 +629,7 @@ Nothing goes into the corpus from the open web. Scraped code can carry real secr
 
 ### 10.4 Metrics and the false-positive budget
 
-Until the corpus exists, `tools/eval/secrets.ts` and `tools/eval/commands.ts` (`pnpm eval` runs both) run each pack over its own fixture module, with only that pack's rules, and report true positives, false positives (known and unexpected), misses, precision and recall per rule against each rule's target, and a hand-maintained list of false-positive risks and gaps the fixtures do not cover. It exits non-zero if a rule falls below its recall target or an unexpected false positive appears. `pnpm eval:write` saves the reports to `eval/reports/secrets.md` and `eval/reports/commands.md`.
+Until the corpus exists, `tools/eval/secrets.ts`, `tools/eval/commands.ts` and `tools/eval/hidden-text.ts` (`pnpm eval` runs all three) run each pack over its own fixture module, with only that pack's rules, and report true positives, false positives (known and unexpected), misses, precision and recall per rule against each rule's target, and a hand-maintained list of false-positive risks and gaps the fixtures do not cover. It exits non-zero if a rule falls below its recall target or an unexpected false positive appears. `pnpm eval:write` saves the reports to `eval/reports/secrets.md`, `eval/reports/commands.md` and `eval/reports/hidden-text.md`.
 
 Once the corpus exists, `tools/eval` runs every pack over it and writes a report (Markdown and JSON) with, per rule and per category:
 

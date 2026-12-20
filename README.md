@@ -6,7 +6,7 @@ Check it before you paste it.
 
 Website: <https://prashdev.github.io/ClipTripWire/>
 
-> **Status: pre-alpha.** The secrets and dangerous-command detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs them in your browser tab. There is nothing to install yet. See the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs them in your browser tab. There is nothing to install yet. See the [roadmap](docs/roadmap.md).
 
 ---
 

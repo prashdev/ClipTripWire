@@ -33,6 +33,12 @@ describe("rule-pack validation", () => {
     assert.deepEqual(validatePack(JSON.parse(commandsRaw)), []);
   });
 
+  it("accepts the hidden-text pack, as strict JSON", () => {
+    const hiddenRaw = readCoreFile("rules/hidden-text.json");
+    assert.deepEqual(checkJsonText(hiddenRaw), []);
+    assert.deepEqual(validatePack(JSON.parse(hiddenRaw)), []);
+  });
+
   it("rejects a shell-pipeline rule naming a shell outside the fixed list", () => {
     const commands = JSON.parse(readCoreFile("rules/commands.json")) as { rules: { match: { name?: string; params?: Record<string, unknown> } }[] };
     const rule = commands.rules.find((r) => r.match.name === "shell-pipeline");
@@ -72,6 +78,8 @@ describe("rule-pack validation", () => {
     "an unknown remedy": (c) => { firstRule(c)["remedies"] = ["upload"]; },
     "a secret that is not marked sensitive": (c) => { firstRule(c)["sensitive"] = false; },
     "a duplicate rule ID": (c) => { c.rules.push({ ...firstRule(c) }); },
+    "a rule ID whose prefix is not its category": (c) => { firstRule(c)["id"] = "command.private-key"; },
+    "a rule ID with upper case": (c) => { firstRule(c)["id"] = "secret.Private-Key"; },
     "a boost naming a missing rule": (c) => {
       firstRule(c)["boost"] = [{ when: "nearby", rule: "secret.nope", within: 10, severity: "high" }];
     },
