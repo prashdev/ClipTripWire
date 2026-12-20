@@ -497,7 +497,7 @@ Not requested, ever, without a separate decision:
 
 ### 7.3 Prototype check before Stage 1 is built
 
-The design above depends on assumptions about Chrome that have not been tested. Before any extension code is written for release, a throwaway prototype must show that the minimum permission model (D5) can intercept a paste before it reaches the page. The prototype lives on a separate branch, is never published, and uses only local test pages and synthetic fixtures.
+The design above depends on assumptions about Chrome that have not been tested. Before any extension code is written for release, a throwaway prototype must show that the minimum permission model (D5) can intercept a paste before it reaches the page. The prototype lives on a separate branch, is never published, and uses only local test pages and synthetic fixtures. (In practice the spike's code became the base of the Step 9 MVP and was merged with it; see [`docs/extension-spike.md`](extension-spike.md).)
 
 Set-up: a manifest with only `storage`, `activeTab`, `scripting` and optional host permissions. Host access is granted at runtime with `chrome.permissions.request` for a local test origin. The content script is registered with `chrome.scripting.registerContentScripts` at `document_start` in the isolated world, and adds a capture-phase `paste` listener on `window`.
 

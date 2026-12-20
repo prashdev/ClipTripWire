@@ -155,5 +155,5 @@ No settings page, allowlist, icons or store assets.
 ## Differences from section 7.3
 
 - Section 7.3 named the write-up `docs/prototypes/extension-paste.md`; it is here, as the task asked, and section 7.3 now links to it.
-- The prototype lives on the `spike/extension-paste` branch, which is not merged into `main`.
+- The prototype was built on the `spike/extension-paste` branch. It was not merged on its own; its code became the base of the [Step 9 MVP](extension-mvp.md) and reached `main` with it. The spike branch is kept as a record.
 - A background service worker was added (see P9).
