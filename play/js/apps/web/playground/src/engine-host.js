@@ -1,5 +1,6 @@
 import { applyRemedy, CoreError, rulePacks, scan } from "../../../../packages/core/src/index.js";
 import { TIMEOUT_MS } from "./view.js";
+const SAFER = ["redact", "defang", "clean"];
 const OPTIONS = { budgetMs: TIMEOUT_MS - 50 };
 const CONTEXT = { surface: "playground" };
 function parse(data) {
@@ -11,7 +12,9 @@ function parse(data) {
     const id = d["id"];
     if (d["kind"] === "ping")
         return { id, kind: "ping" };
-    if ((d["kind"] === "scan" || d["kind"] === "redact") && typeof d["text"] === "string") {
+    if (d["kind"] === "scan" && typeof d["text"] === "string")
+        return { id, kind: "scan", text: d["text"] };
+    if (typeof d["kind"] === "string" && SAFER.includes(d["kind"]) && typeof d["text"] === "string") {
         return { id, kind: d["kind"], text: d["text"] };
     }
     return null;
@@ -30,10 +33,17 @@ export function handleRequest(data) {
                 return { id: req.id, kind: "ready", packs: rulePacks.map((p) => ({ ...p, ruleIds: [...p.ruleIds] })) };
             case "scan":
                 return { id: req.id, kind: "scan", result: scan({ text: req.text, context: CONTEXT }, OPTIONS) };
-            case "redact": {
+            case "redact":
+            case "defang":
+            case "clean": {
                 const { findings } = scan({ text: req.text, context: CONTEXT }, OPTIONS);
-                const remedy = applyRemedy(req.text, findings, "redact", OPTIONS);
-                return { id: req.id, kind: "redact", text: remedy.text, changes: remedy.changes.length, rescan: remedy.rescan };
+                const redacted = applyRemedy(req.text, findings, "redact", OPTIONS);
+                if (req.kind === "redact") {
+                    return { id: req.id, kind: "redact", text: redacted.text, changes: redacted.changes.length, rescan: redacted.rescan };
+                }
+                const safer = applyRemedy(redacted.text, redacted.rescan.findings, req.kind, OPTIONS);
+                const changes = redacted.changes.length + safer.changes.length;
+                return { id: req.id, kind: req.kind, text: safer.text, changes, rescan: safer.rescan };
             }
         }
     }

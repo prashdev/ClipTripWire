@@ -2,7 +2,6 @@ import { DEFAULT_LIMITS } from "../../../../packages/core/src/limits.js";
 import { showInvisible } from "../../../../packages/core/src/show-invisible.js";
 export const TIMEOUT_MS = 250;
 const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low", info: "Info" };
-const BULLETS = "\u2022".repeat(7);
 const n = (value) => value.toLocaleString("en-GB");
 const plural = (count, one, many) => `${n(count)} ${count === 1 ? one : many}`;
 export function findingViews(findings) {
@@ -19,14 +18,16 @@ export function findingViews(findings) {
         };
     });
 }
-export function maskSpan(value) {
-    const chars = Array.from(value);
-    const visible = chars.slice(0, 4).join("").replace(/\s/g, " ");
-    return `${visible}${BULLETS} (${plural(chars.length, "character", "characters")})`;
+export function maskSpan(value, ruleId) {
+    const name = ruleId.slice(ruleId.indexOf(".") + 1);
+    return `[${name}, ${plural(Array.from(value).length, "character", "characters")}]`;
 }
 export function segments(text, findings, reveal) {
     const fits = (span) => !!span && span.start >= 0 && span.end <= text.length && span.start < span.end;
-    const sensitive = findings.flatMap((f) => (f.sensitive && fits(f.spans[0]) ? [f.spans[0]] : []));
+    const sensitive = findings.flatMap((f) => {
+        const span = f.spans[0];
+        return f.sensitive && fits(span) ? [{ start: span.start, end: span.end, ruleId: f.ruleId }] : [];
+    });
     const cutsSensitive = (span) => sensitive.some((s) => s.start < span.end && span.start < s.end && (s.start < span.start || s.end > span.end));
     const marks = findings
         .map((f, index) => ({ f, index, span: f.spans[0] }))
@@ -45,7 +46,7 @@ export function segments(text, findings, reveal) {
         else if (f.sensitive || reveal) {
             const matched = text.slice(span.start, span.end);
             const masked = f.sensitive && !reveal;
-            out.push({ kind: "mark", index, display: masked ? maskSpan(matched) : matched, masked, severity: f.severity });
+            out.push({ kind: "mark", index, display: masked ? maskSpan(matched, f.ruleId) : matched, masked, severity: f.severity });
         }
         else {
             const inside = sensitive.filter((s) => s.start >= span.start && s.end <= span.end).sort((a, b) => a.start - b.start);
@@ -54,7 +55,7 @@ export function segments(text, findings, reveal) {
             for (const s of inside) {
                 if (s.start < at)
                     continue;
-                display += text.slice(at, s.start) + maskSpan(text.slice(s.start, s.end));
+                display += text.slice(at, s.start) + maskSpan(text.slice(s.start, s.end), s.ruleId);
                 at = s.end;
             }
             display += text.slice(at, span.end);
@@ -132,15 +133,27 @@ export function statusView(state) {
             };
     }
 }
-export function redactedStatus(changes, rescan, original) {
-    const parts = [`${plural(changes, "match", "matches")} replaced.`];
+export function saferActions(findings) {
+    const offers = (kind) => findings.some((f) => f.remedies.includes(kind));
+    return { redact: offers("redact"), defang: offers("defang"), clean: offers("clean") };
+}
+export const SAFER_LABEL = {
+    redact: "Redacted version",
+    defang: "Defanged version",
+    clean: "Cleaned version",
+};
+export function saferStatus(kind, changes, rescan, original) {
+    const parts = [`${plural(changes, "change", "changes")} made.`];
+    if (kind !== "redact")
+        parts.push("Secrets are redacted in this version too.");
     if (original && original.status !== "complete") {
         parts.push("The original was not fully checked, so anything in the unchecked part was copied as it was.");
     }
+    const name = SAFER_LABEL[kind].toLowerCase();
     if (rescan.status !== "complete")
-        parts.push("The redacted version could not be fully checked again.");
+        parts.push(`The ${name} could not be fully checked again.`);
     else if (rescan.findings.length === 0)
-        parts.push("Checked again: no rule matched in the redacted version.");
+        parts.push(`Checked again: no rule matched in the ${name}.`);
     else
         parts.push(`Checked again: ${plural(rescan.findings.length, "rule still matches", "rules still match")}.`);
     return parts.join(" ");

@@ -1,6 +1,6 @@
 import { EngineClient } from "./engine-client.js";
 import { SAMPLES } from "./samples.js";
-import { findingViews, redactedStatus, segments, statusView } from "./view.js";
+import { findingViews, SAFER_LABEL, saferActions, saferStatus, segments, statusView } from "./view.js";
 function el(id) {
     const found = document.getElementById(id);
     if (!found)
@@ -15,11 +15,16 @@ const ui = {
     checked: el("checked"),
     check: el("check"),
     edit: el("edit"),
-    copy: el("copy"),
+    copy: {
+        redact: el("copy-redact"),
+        defang: el("copy-defang"),
+        clean: el("copy-clean"),
+    },
     clear: el("clear"),
     reveal: el("reveal"),
     copyStatus: el("copy-status"),
     redactedWrap: el("redacted-wrap"),
+    redactedHeading: el("redacted-heading"),
     redacted: el("redacted"),
     findings: el("findings"),
     findingsNote: el("findings-note"),
@@ -47,7 +52,9 @@ function setState(next) {
     ui.statusLabel.textContent = view.label;
     ui.statusDetail.textContent = view.detail;
     ui.check.disabled = next.kind === "checking";
-    ui.copy.disabled = !(next.kind === "result" && next.result.findings.length > 0);
+    const offers = next.kind === "result" ? saferActions(next.result.findings) : { redact: false, defang: false, clean: false };
+    for (const kind of ["redact", "defang", "clean"])
+        ui.copy[kind].disabled = !offers[kind];
 }
 function drawFindings() {
     ui.findings.replaceChildren();
@@ -177,33 +184,35 @@ async function runCheck() {
         forget({ kind: "error", code: response.kind === "error" ? response.code : "E_RESPONSE" });
     }
 }
-async function copyRedacted() {
+async function copySafer(kind) {
     if (checkedText === null || !result)
         return;
     const text = checkedText;
     const original = result;
-    ui.copyStatus.textContent = "Building the redacted version.";
-    const response = await engine.request("redact", text);
+    const name = SAFER_LABEL[kind].toLowerCase();
+    ui.copyStatus.textContent = `Building the ${name}.`;
+    const response = await engine.request(kind, text);
     if (checkedText !== text)
         return;
-    if (response.kind !== "redact") {
+    if (response.kind !== kind || !("text" in response)) {
         ui.copyStatus.textContent =
             response.kind === "timeout"
-                ? "Building the redacted version took too long and was stopped. Nothing was copied."
+                ? `Building the ${name} took too long and was stopped. Nothing was copied.`
                 : response.kind === "error"
-                    ? `The redacted version could not be built (error ${response.code}). Nothing was copied.`
+                    ? `The ${name} could not be built (error ${response.code}). Nothing was copied.`
                     : "";
         return;
     }
+    ui.redactedHeading.textContent = SAFER_LABEL[kind];
     ui.redacted.textContent = response.text;
     ui.redactedWrap.hidden = false;
-    const summary = redactedStatus(response.changes, response.rescan, original);
+    const summary = saferStatus(kind, response.changes, response.rescan, original);
     try {
         await navigator.clipboard.writeText(response.text);
-        ui.copyStatus.textContent = `Copied the redacted version. ${summary}`;
+        ui.copyStatus.textContent = `Copied the ${name}. ${summary}`;
     }
     catch {
-        ui.copyStatus.textContent = `This browser did not let the page copy. The redacted version is below: select it and copy it yourself. ${summary}`;
+        ui.copyStatus.textContent = `This browser did not let the page copy. The ${name} is below: select it and copy it yourself. ${summary}`;
     }
 }
 function clearAll() {
@@ -237,7 +246,9 @@ ui.editor.addEventListener("keydown", (event) => {
     }
 });
 ui.check.addEventListener("click", () => void runCheck());
-ui.copy.addEventListener("click", () => void copyRedacted());
+for (const kind of ["redact", "defang", "clean"]) {
+    ui.copy[kind].addEventListener("click", () => void copySafer(kind));
+}
 ui.clear.addEventListener("click", clearAll);
 ui.reveal.addEventListener("change", drawChecked);
 ui.edit.addEventListener("click", () => {
