@@ -10,13 +10,7 @@
   --mono:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --wrap:76rem;
 }
-@media (prefers-color-scheme:dark){
-  :root{--paper:#13120e;--card:#1b1a15;--ink:#ece6d8;--muted:#a69d8a;--line:#3a352c;
-  --signal:#ff6a4d;--signal-soft:#3b1c14;--ok:#7cc290;--warn:#e9b25c;--warn-soft:#33260f}
-}
-*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.6 var(--sans)}
 a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 a:hover{color:var(--signal)}
@@ -164,3 +158,39 @@ footer p{margin:0}
 /* footer links */
 .foot-links{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;width:100%}
 .foot-links a{color:var(--ink)}
+
+/* ClipTripwire custom interface */
+:root{--paper:#fcfcfb;--card:#ffffff;--ink:#171717;--muted:#525252;--line:#cdcdcd;--signal:#171717;--signal-soft:#f3d8ea;--sans:Arial,Helvetica,sans-serif;--serif:var(--sans);--wrap:1220px}
+body{font:17px/1.5 var(--sans)}
+.top{border:0}.top .wrap{min-height:86px;border-bottom:1px solid var(--line)}
+.mark{font:bold 25px Arial;letter-spacing:-1.4px;color:var(--ink);gap:10px}
+.mark svg{display:none}.mark:before{content:"Ⅱ";display:grid;place-items:center;width:33px;height:35px;background:var(--signal);color:white;box-shadow:-4px 4px #d6d6d6;border-radius:8px;transform:rotate(-8deg);font:bold 21px monospace}
+.top nav a{font:bold 15px Arial;color:var(--ink)}.intro-block{padding:34px 0 22px}
+.tagline{font:bold 14px monospace;text-transform:uppercase;letter-spacing:.07em;color:var(--signal)}
+.tagline:before{display:none}
+h1{font:bold clamp(40px,5vw,68px)/1 Arial;letter-spacing:-.065em;margin:10px 0;max-width:none}
+h1 em{font-style:normal}.lede{font:18px/1.4 Arial;max-width:none}
+.samples{padding:16px;background:#f2f2f2;border-radius:16px;gap:8px;margin:0 0 16px}
+.samples-label{font-size:13px;color:var(--signal)}
+.chip{border:0;background:#ffffff;border-radius:28px;font:bold 14px Arial;color:var(--signal);min-height:36px}
+.chip:hover,.chip:focus,.chip[aria-pressed=true]{background:var(--signal);color:white}
+.sample-note:empty,.copy-status:empty{display:none}
+.sample-note{margin:0;font:15px/1.45 Arial}
+.statusbar{border-radius:10px;background:#ffffff;border-left-color:var(--signal);margin-bottom:18px}
+.layout{gap:24px}.panel,.results{border-radius:18px;border:1px solid #cdcdcd;min-width:0;background:var(--card);overflow:hidden}
+.panel{box-shadow:4px 5px #171717;border-color:#171717}.results{padding:22px}
+.panel-head{background:#f2f2f2;padding:14px 18px}.panel-head h2,.results h2,.notes h2{font:bold 23px/1.2 Arial;color:var(--signal);letter-spacing:-.04em;text-transform:none}
+.btn{font:bold 14px Arial;min-height:40px;border-radius:9px;padding:10px 14px;background:var(--signal);border:1px solid var(--signal);color:white}
+.btn-quiet{color:var(--signal);background:transparent}.btn:hover{background:#333333;color:white}
+.editor,.checked{font-size:16px;min-height:200px;height:235px;background:#ffffff}
+input{accent-color:var(--signal)}.notes{margin:32px 0;padding:22px 0;border-color:var(--line)}
+@media(max-width:680px){.top .wrap{gap:10px;padding:15px 18px;min-height:70px}.top nav ul{gap:10px}.top nav a{font-size:14px}.mark{font-size:20px}.mark:before{width:26px;height:28px}.intro-block{padding:22px 0 18px}.samples{padding:12px;gap:6px}.chip{font-size:14px;padding:8px 10px}.samples-label{width:100%;padding:4px}.actions{gap:6px}.btn{padding:9px}.editor,.checked{height:175px;min-height:150px}.layout{grid-template-columns:100%}.statusbar{position:static}}
+
+:root{--ok:#272727;--warn:#5a5151;--warn-soft:#eee;--signal-soft:#fff0f0;--danger:#bd1722}
+.finding[data-severity=high],.finding[data-severity=critical]{border-left-color:var(--danger)}
+.finding[data-severity=high] .sev,.finding[data-severity=critical] .sev{background:var(--danger);color:white}
+.sev{border-radius:4px}
+.hit{text-decoration-color:var(--danger)}
+.statusbar:is([data-tone=error],[data-tone=skipped]){--signal:var(--danger)}
+body:has(.finding[data-severity=high],.finding[data-severity=critical]) .statusbar{border-left-color:var(--danger)}
+h1 em{text-decoration:underline;text-decoration-color:#d41d29;text-decoration-thickness:.055em;text-underline-offset:.08em}
