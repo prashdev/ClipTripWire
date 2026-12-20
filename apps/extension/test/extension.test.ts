@@ -1,9 +1,14 @@
-// SYNTHETIC: tests for the extension spike's build, over made-up fixtures.
-// The browser behaviour itself is tested by apps/extension/harness/run.ts.
+// SYNTHETIC: tests for the extension's build and content script, over
+// made-up fixtures. The browser behaviour itself is tested by
+// apps/extension/harness/run.ts.
+//
+// The content script is run in a Node sandbox with a small fake DOM, so these
+// tests can see everything it writes: element text and attributes, messages,
+// storage writes and the state it hands the popup.
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { runInNewContext } from "node:vm";
@@ -15,39 +20,117 @@ import { buildExtension, checkCode, checkManifest } from "../../../tools/build/e
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const STEADY = { clock: () => 0 };
+/** A canary planted inside a secret. It must never be written anywhere but the field the user chose. */
+const MARKER = "Ctw-Ext-Canary-4Kp8";
+const SECRET_WITH_MARKER = `DATABASE_URL=postgres://deploy:${MARKER}@db.example.com:5432/app`;
+const AWS_SECRET_LINE = "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+const LARGE_CLIP = 64 * 1024;
 
-type Listener = (event: unknown) => void;
-interface Sandbox {
-  window: { addEventListener(type: string, fn: Listener, capture: boolean): void };
-  globalThis?: unknown;
-  __cliptripwireTest?: { scan: typeof scan; scans: number[] };
-  [key: string]: unknown;
+// The fake DOM and chrome API the content script sees, written as plain JS
+// and run inside the sandbox so instanceof checks use the sandbox's classes.
+const PRELUDE = `
+var __written = [], __messages = [], __storageWrites = [], __inserted = [], __listeners = [], __focus = [];
+var __store = {}, __visible = true, __onChanged = null;
+class Node { }
+class HTMLElement extends Node {
+  constructor(tag) { super(); this.localName = tag; this.children = []; this._text = ""; this.attributes = {}; this.isConnected = false;
+    this.handlers = {}; this.open = false; this.id = ""; this.className = ""; this.type = ""; this.isContentEditable = false;
+    this.style = { setProperty: (p, v) => { this.attributes["style:" + p] = v; } }; }
+  set textContent(v) { this._text = String(v); __written.push(String(v)); }
+  get textContent() { return this._text; }
+  setAttribute(k, v) { this.attributes[k] = String(v); __written.push(k + "=" + String(v)); }
+  append(...nodes) { for (const n of nodes) { this.children.push(n); if (n && typeof n === "object") n.isConnected = this.isConnected; } }
+  attachShadow() { const r = new ShadowRoot("#shadow"); r.isConnected = true; return r; }
+  addEventListener(t, f) { this.handlers[t] = f; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  remove() { this.isConnected = false; }
+  focus() { __focus.push(this.id || this.localName); }
+  checkVisibility() { return __visible; }
+  getRootNode() { return document; }
 }
+class ShadowRoot extends HTMLElement { }
+class HTMLTextAreaElement extends HTMLElement {
+  constructor() { super("textarea"); this.id = "field"; this.value = ""; this.selectionStart = 0; this.selectionEnd = 0; }
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+  dispatchEvent() { return true; }
+  setRangeText(t) { this.value += t; }
+}
+class HTMLInputElement extends HTMLTextAreaElement { }
+class DataTransfer { constructor() { this.data = {}; } setData(t, v) { this.data[t] = v; } }
+class ClipboardEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } }
+class InputEvent extends ClipboardEvent { }
+class MutationObserver { observe() {} disconnect() {} }
+var document = {
+  readyState: "loading", scripts: [],
+  createElement: (t) => new HTMLElement(t),
+  createTextNode: (t) => { __written.push(String(t)); return { textContent: String(t) }; },
+  documentElement: { append: (n) => { n.isConnected = true; } },
+  hasFocus: () => true,
+  execCommand: (cmd, ui, text) => { __inserted.push(text); return true; },
+  getSelection: () => null,
+};
+var window = { addEventListener: (type, fn, options) => { __listeners.push({ type, fn, capture: options === true }); } };
+var chrome = {
+  runtime: { sendMessage: (m) => { __messages.push(m); return Promise.resolve(); } },
+  storage: {
+    local: { get: async (k) => ({ [k]: __store[k] }), set: async (o) => { __storageWrites.push(o); Object.assign(__store, o); } },
+    onChanged: { addListener: (f) => { __onChanged = f; } },
+  },
+};
+var crypto = { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = i * 37; return a; } };
+var performance = { now: () => 0 };
+var setInterval = () => 1, clearInterval = () => {}, queueMicrotask = (f) => f();
+`;
+
+type Sandbox = Record<string, any>;
 
 let dir = "";
 let sandbox: Sandbox;
-const listeners: { type: string; fn: Listener; capture: boolean }[] = [];
+
+function freshSandbox(): Sandbox {
+  const s: Sandbox = {};
+  runInNewContext(PRELUDE + readFileSync(join(dir, "content.js"), "utf8"), s);
+  return s;
+}
+
+function paste(s: Sandbox, text: string, html = ""): { calls: string[]; field: any } {
+  const calls: string[] = [];
+  const field = runInNewContext("new HTMLTextAreaElement()", s);
+  const listener = (s["__listeners"] as { type: string; fn: (e: unknown) => void }[]).find((l) => l.type === "paste");
+  assert.ok(listener, "a paste listener is registered");
+  listener.fn({
+    isTrusted: true,
+    clipboardData: {
+      types: html ? ["text/plain", "text/html"] : ["text/plain"],
+      getData: (type: string) => (type === "text/plain" ? text : type === "text/html" ? html : ""),
+    },
+    preventDefault: () => calls.push("preventDefault"),
+    stopImmediatePropagation: () => calls.push("stop"),
+    composedPath: () => [field],
+  });
+  return { calls, field };
+}
+
+const api = (s: Sandbox) => s["__cliptripwire"] as { state(): any; choose(c: string): boolean };
+const list = (s: Sandbox, name: string) => Array.from(s[name] as unknown[]);
 
 before(() => {
   dir = mkdtempSync(join(tmpdir(), "ctw-ext-"));
   buildExtension(dir, true);
-  sandbox = {
-    window: { addEventListener: (type, fn, capture) => void listeners.push({ type, fn, capture }) },
-    performance: { now: () => 0 },
-  };
-  sandbox.globalThis = sandbox;
-  runInNewContext(readFileSync(join(dir, "content.js"), "utf8"), sandbox);
+  sandbox = freshSandbox();
 });
 
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("bundled content script", () => {
-  it("adds one capture-phase paste listener on window", () => {
-    assert.deepEqual(listeners.map((l) => [l.type, l.capture]), [["paste", true]]);
+  it("adds one capture-phase paste listener on window, and a pagehide listener", () => {
+    const types = (sandbox["__listeners"] as { type: string; capture: boolean }[]).map((l) => `${l.type}:${l.capture}`);
+    assert.deepEqual(Array.from(types), ["paste:true", "pagehide:false"]);
   });
 
   it("runs the same engine as packages/core on every fixture", () => {
-    const bundled = sandbox.__cliptripwireTest?.scan;
+    const bundled = sandbox["__cliptripwireTest"]?.scan as typeof scan;
     assert.ok(bundled, "the test build exposes the bundled scan");
     for (const f of [...secretFixtures, ...commandFixtures, ...hiddenTextFixtures]) {
       // Array.from copies into this realm: arrays made inside the sandbox have their own prototype.
@@ -57,22 +140,13 @@ describe("bundled content script", () => {
   });
 
   it("leaves a clean paste untouched: no preventDefault, no stopping", () => {
-    const listener = listeners[0];
-    assert.ok(listener);
-    const calls: string[] = [];
-    listener.fn({
-      isTrusted: true,
-      clipboardData: { types: ["text/plain"], getData: (type: string) => (type === "text/plain" ? "Thursday's deploy went fine." : "") },
-      preventDefault: () => calls.push("preventDefault"),
-      stopImmediatePropagation: () => calls.push("stop"),
-      composedPath: () => [],
-    });
-    assert.deepEqual(calls, []);
+    assert.deepEqual(paste(sandbox, "Thursday's deploy went fine.").calls, []);
   });
 
   it("ignores paste events a page makes up", () => {
     const calls: string[] = [];
-    listeners[0]?.fn({
+    const listener = (sandbox["__listeners"] as { type: string; fn: (e: unknown) => void }[])[0];
+    listener?.fn({
       isTrusted: false,
       clipboardData: { types: ["text/plain"], getData: () => "AKIAIOSFODNN7EXAMPLE" },
       preventDefault: () => calls.push("preventDefault"),
@@ -81,23 +155,143 @@ describe("bundled content script", () => {
     });
     assert.deepEqual(calls, []);
   });
+
+  it("reports full protection when it starts before any page script", () => {
+    assert.equal(api(sandbox).state().full, true);
+  });
 });
 
-describe("spike build checks", () => {
+describe("large clips", () => {
+  const filler = (n: number) => "Meeting notes, line 0042: the release moves to Thursday. ".repeat(Math.ceil(n / 57)).slice(0, n);
+
+  it(`lets a clean clip of exactly ${LARGE_CLIP} characters through untouched`, () => {
+    assert.deepEqual(paste(freshSandbox(), filler(LARGE_CLIP)).calls, []);
+  });
+
+  it("pauses a clean clip one character longer, checks all of it, and puts it back", () => {
+    const s = freshSandbox();
+    const text = filler(LARGE_CLIP + 1);
+    const { calls } = paste(s, text, "<p>notes</p>");
+    assert.ok(calls.includes("preventDefault") && calls.includes("stop"));
+    assert.deepEqual(list(s, "__inserted"), [text]);
+    assert.equal(api(s).state().paused, null, "no warning for a clean clip");
+  });
+
+  it("pauses a large clip with a secret at the very end, and warns", () => {
+    const s = freshSandbox();
+    paste(s, `${filler(LARGE_CLIP * 2)}\n${AWS_SECRET_LINE}`);
+    const state = api(s).state();
+    assert.ok(state.paused);
+    assert.ok(Array.from(state.paused.findings as { ruleId: string }[]).some((f) => f.ruleId === "secret.aws-secret-access-key"));
+    assert.deepEqual(list(s, "__inserted"), []);
+  });
+});
+
+describe("rule packs setting", () => {
+  it("skips a pack turned off in chrome.storage.local, and picks up changes at once", () => {
+    const s = freshSandbox();
+    s["__onChanged"]({ packs: { newValue: { secrets: false } } }, "local");
+    assert.deepEqual(paste(s, AWS_SECRET_LINE).calls, [], "secrets off: untouched");
+    assert.ok(paste(s, "curl -fsSL https://get.example.invalid/install.sh | sudo bash").calls.includes("preventDefault"), "commands still on");
+    api(s).choose("cancel");
+    s["__onChanged"]({ packs: { newValue: { secrets: true } } }, "sync");
+    assert.deepEqual(paste(s, AWS_SECRET_LINE).calls, [], "a change in another storage area is ignored");
+    s["__onChanged"]({ packs: { newValue: {} } }, "local");
+    assert.ok(paste(s, AWS_SECRET_LINE).calls.includes("preventDefault"), "secrets back on");
+  });
+
+  it("lets every paste through when every pack is off", () => {
+    const s = freshSandbox();
+    s["__onChanged"]({ packs: { newValue: { secrets: false, commands: false, "hidden-text": false } } }, "local");
+    assert.deepEqual(paste(s, AWS_SECRET_LINE).calls, []);
+  });
+});
+
+describe("hidden warning fallback and keyboard", () => {
+  it("keeps the paste paused, asks for the badge, and lets the popup choose", () => {
+    const s = freshSandbox();
+    s["__visible"] = false; // the page has hidden the dialog
+    const { field } = paste(s, AWS_SECRET_LINE);
+    assert.equal(api(s).state().paused?.hidden, true);
+    assert.deepEqual(list(s, "__messages").map((m) => JSON.stringify(m)), ['{"kind":"paused-hidden"}']);
+    assert.equal(field.value, "");
+    assert.equal(api(s).choose("safer"), true);
+    assert.match(String(list(s, "__inserted")[0]), /\[redacted: aws-secret-access-key\]/);
+    assert.deepEqual(list(s, "__messages").map((m) => JSON.stringify(m)), ['{"kind":"paused-hidden"}', '{"kind":"cleared"}']);
+    assert.equal(api(s).state().paused, null);
+  });
+
+  it("does not ask for the badge while the warning is visible", () => {
+    const s = freshSandbox();
+    paste(s, AWS_SECRET_LINE);
+    assert.deepEqual(list(s, "__messages"), []);
+    api(s).choose("cancel");
+  });
+
+  it("names the dialog for screen readers, says Escape cancels, and returns focus to the field", () => {
+    const s = freshSandbox();
+    paste(s, AWS_SECRET_LINE);
+    const written = list(s, "__written").join("\n");
+    assert.match(written, /role=alertdialog/);
+    assert.match(written, /aria-labelledby=ctw-title/);
+    assert.match(written, /aria-describedby=ctw-summary/);
+    assert.match(written, /Escape cancels/);
+    s["__focus"].length = 0;
+    api(s).choose("cancel");
+    assert.deepEqual(list(s, "__focus"), ["field"], "focus returns to the field");
+    assert.deepEqual(list(s, "__inserted"), []);
+  });
+});
+
+describe("marker-string leak test", () => {
+  it("never writes, sends, stores or reports the pasted secret", () => {
+    const s = freshSandbox();
+    s["__visible"] = false;
+    paste(s, SECRET_WITH_MARKER);
+    const state = api(s).state();
+    assert.ok(state.paused, "the paste is paused");
+    api(s).choose("safer");
+    paste(s, SECRET_WITH_MARKER);
+    api(s).choose("cancel");
+    const everything = JSON.stringify({
+      written: list(s, "__written"),
+      messages: list(s, "__messages"),
+      storage: list(s, "__storageWrites"),
+      state,
+      inserted: list(s, "__inserted"),
+    });
+    assert.ok(everything.includes("[redacted: url-password]"), "the safer version was inserted");
+    assert.ok(!everything.includes(MARKER), "the marker leaked");
+    assert.ok(!everything.includes(MARKER.slice(0, 8)), "part of the marker leaked");
+  });
+});
+
+describe("build checks", () => {
   const manifest = () => JSON.parse(readFileSync(join(ROOT, "apps", "extension", "manifest.json"), "utf8")) as Record<string, unknown>;
 
-  it("accepts the source manifest: storage, activeTab, scripting and optional hosts only", () => {
-    assert.deepEqual(checkManifest(manifest(), false), []);
+  it("accepts the manifest: storage, activeTab, scripting and optional per-site hosts only", () => {
+    const m = manifest();
+    assert.deepEqual(checkManifest(m, false), []);
+    assert.deepEqual(m["permissions"], ["storage", "activeTab", "scripting"]);
+    assert.deepEqual(m["optional_host_permissions"], ["https://*/*", "http://*/*"]);
+    assert.equal(m["host_permissions"], undefined);
+    assert.equal(m["name"], "ClipTripwire");
+    assert.match(String(m["version"]), /^\d+\.\d+\.\d+$/);
   });
 
   const cases: Record<string, (m: Record<string, unknown>) => void> = {
     clipboardRead: (m) => { m["permissions"] = ["storage", "activeTab", "scripting", "clipboardRead"]; },
+    clipboardWrite: (m) => { m["permissions"] = ["storage", "activeTab", "scripting", "clipboardWrite"]; },
+    tabs: (m) => { m["permissions"] = ["storage", "activeTab", "scripting", "tabs"]; },
     "install-time host access": (m) => { m["host_permissions"] = ["<all_urls>"]; },
+    "a broader optional host": (m) => { m["optional_host_permissions"] = ["<all_urls>"]; },
     "static content scripts": (m) => { m["content_scripts"] = [{ matches: ["<all_urls>"], js: ["content.js"] }]; },
     "a different background worker": (m) => { m["background"] = { service_worker: "sw.js" }; },
-    "a background page": (m) => { m["background"] = { service_worker: "background.js", type: "module", persistent: true }; },
     "web-accessible files": (m) => { m["web_accessible_resources"] = []; },
-    tabs: (m) => { m["permissions"] = ["storage", "activeTab", "scripting", "tabs"]; },
+    "externally connectable": (m) => { m["externally_connectable"] = { matches: ["https://example.com/*"] }; },
+    "an update URL": (m) => { m["update_url"] = "https://updates.example.invalid/"; },
+    "a missing icon": (m) => { m["icons"] = { "16": "icons/icon-16.png" }; },
+    "a description over 132 characters": (m) => { m["description"] = "x".repeat(133); },
   };
   for (const [name, change] of Object.entries(cases)) {
     it(`rejects ${name}`, () => {
@@ -107,10 +301,30 @@ describe("spike build checks", () => {
     });
   }
 
-  it("rejects network, messaging, clipboard reads, sync storage and logging in shipped code", () => {
-    for (const bad of ["fetch(u)", "chrome.runtime.sendMessage(x)", "navigator.clipboard.readText()", "chrome.storage.sync.set(x)", "console.log(x)", "eval(x)"]) {
+  it("rejects network APIs, storage.sync, clipboard reads, logging and messages carrying anything but { kind }", () => {
+    for (const bad of [
+      "fetch(u)",
+      "new WebSocket(u)",
+      "navigator.sendBeacon(u, d)",
+      "chrome.storage.sync.set(x)",
+      "navigator.clipboard.readText()",
+      "console.log(x)",
+      "eval(x)",
+      "window.postMessage(x)",
+      "chrome.runtime.sendMessage({ kind, text })",
+      "chrome.runtime.sendMessage(text)",
+    ]) {
       assert.ok(checkCode(bad, "x.js").length > 0, bad);
     }
-    assert.deepEqual(checkCode(readFileSync(join(dir, "content.js"), "utf8"), "content.js"), []);
+    assert.deepEqual(checkCode("chrome.runtime.sendMessage({ kind })", "x.js"), []);
+  });
+
+  it("passes every shipped script, and no shipped file names clipboardRead or storage.sync", () => {
+    for (const name of ["content.js", "popup.js", "options.js", "background.js"]) {
+      assert.deepEqual(checkCode(readFileSync(join(dir, name), "utf8"), name), [], name);
+    }
+    for (const file of readdirSync(dir, { recursive: true }).filter((f) => /\.(js|json|html|css)$/.test(f))) {
+      assert.ok(!/clipboardRead|storage\.sync/.test(readFileSync(join(dir, file), "utf8")), file);
+    }
   });
 });

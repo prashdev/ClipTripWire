@@ -482,6 +482,8 @@ One gap: the engine runs in a Web Worker, and a dedicated worker loaded from a U
 | `scripting` | Inject the content script into sites you have enabled | None on its own |
 | `optional_host_permissions: ["https://*/*", "http://*/*"]` | Requested **at runtime, per site**, when you turn ClipTripwire on for that site, or for all sites if you choose | "Read and change your data on [site]", shown only when you grant it |
 
+The manifest also declares a background service worker and an options page, neither of which adds a permission. The worker registers the content script again after an update, which clears registered scripts ([spike](extension-spike.md), P9), and sets the toolbar badge. The badge (`chrome.action`) and reloading a tab (`chrome.tabs.reload`) need no permission.
+
 Not requested, ever, without a separate decision:
 
 - `clipboardRead`. Chrome shows the warning "Read data you copy and paste", and the paste event already provides the text.
@@ -518,7 +520,9 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 
 - The warning UI lives in a closed shadow root, so page styles cannot break it and page scripts cannot read it through `element.shadowRoot`.
 - Clip content is never written to the DOM outside that shadow root, never put in an attribute and never sent with `postMessage`.
-- The content script does not message clip content to the service worker. Everything happens in the content script.
+- The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind: "paused-hidden" }` or `{ kind: "cleared" }`, asking for the toolbar badge, and the build fails on any other message.
+- The popup reads the page state through `chrome.scripting.executeScript` in the isolated world: whether protection started at page load, and the titles, severities and rule IDs of a paused paste. Never the text.
+- If the page hides or removes the warning, the paste stays paused and the popup offers the choice ([Step 9](extension-mvp.md)).
 - No remote code. Manifest V3 forbids it anyway, and the CSP blocks it.
 
 ## 8. Windows tray app (Stage 2)
@@ -580,6 +584,7 @@ Clips are usually small, but an attacker, or an accident like copying a whole lo
 | --- | --- | --- |
 | Typical clip (under 10 KB) | Scan in under 5 ms on a mid-range laptop | n/a |
 | Synchronous budget in the extension's paste handler | 50 ms | Pause the paste, finish the check, then offer choices |
+| Largest clip checked inside the extension's paste handler | 64 KiB | Larger clips are always paused, checked in full and, if clean, put back by the extension (measured in the [spike](extension-spike.md): 64 KB in 13 to 23 ms, 256 KB in about 100 ms) |
 | Full-rule scan size (`maxChars`) | 262 144 UTF-16 code units (256 Ki) | Regex rules stop there; `status: "partial"` |
 | Cheap linear checks (invisible characters, bidi, command keywords) | Run over the whole clip up to the hard limit | n/a |
 | Hard limit | 2 097 152 code units (2 Mi) | No scan; `status: "skipped"`; UI says "too large to check" |

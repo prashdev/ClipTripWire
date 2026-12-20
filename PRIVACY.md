@@ -39,6 +39,8 @@ When ClipTripwire itself places content on the clipboard (for example a cleaned-
 
 Settings, such as which checks are on, are stored locally. They contain no clip content.
 
+The Chrome extension stores two settings in the browser's local storage for the extension (`chrome.storage.local`, never the synced storage): the sites where you turned paste checking on, and which rule packs you turned off. It stores nothing about what you paste. While a paste is paused it keeps the text in memory in that tab only, until you choose. The toolbar badge and the popup show which checks fired, never the text.
+
 The web playground stores nothing: no settings, no cookies, no browser storage. The text you paste stays in the page until you press Clear or leave it. The playground writes to your clipboard only when you press **Copy redacted**, **Copy defanged** or **Copy cleaned**, and then only that version of the text. All three have secrets redacted first, so none of them puts a secret it found back on your clipboard. A web page cannot set the Windows flags above, so Windows clipboard history may keep that copy if you have history turned on.
 
 ## What is sent over the network

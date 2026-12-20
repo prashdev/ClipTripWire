@@ -4,44 +4,82 @@
 // the detector core synchronously, and either lets the paste through
 // untouched or pauses it and shows the warning.
 //
-// Clip text stays in this script. It is not sent to the service worker, not
-// written to the DOM outside the warning's closed shadow root (which shows no
-// clip text anyway), not stored and not logged (architecture 7.4).
+// Clip text stays in this script. It is not sent to the service worker (the
+// only message is a fixed word asking for the toolbar badge), not written to
+// the DOM outside the warning's closed shadow root (which shows no clip text
+// anyway), not stored and not logged (architecture 7.4). The popup can ask
+// this script, through chrome.scripting, for its state: whether protection
+// started at page load, and the titles of the checks on a paused paste.
 
-import { applyRemedy, scan } from "../../../packages/core/src/index.ts";
+import { applyRemedy, rulePacks, scan } from "../../../packages/core/src/index.ts";
 import type { Finding, ScanResult } from "../../../packages/core/src/index.ts";
-import { capture, insert, type PasteTarget } from "./insert.ts";
-import { showWarning } from "./warning.ts";
+import { capture, insert, refocus, type PasteTarget } from "./insert.ts";
+import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
+import { PACKS_KEY, enabledPackIds } from "./settings.ts";
 
-/** Replaced with true by the spike's test build only, to expose timings to the harness. */
+/** Replaced with true by the test build only, to expose timings to the harness. */
 const TEST_HOOKS = false;
 
 /** Budget for the check that runs inside the paste handler (architecture section 9). */
 const HANDLER_BUDGET_MS = 50;
 /** Once the paste is paused anyway, the check may take longer to finish. */
 const PAUSED_BUDGET_MS = 2000;
+/**
+ * Clips longer than this are always paused and checked in full before
+ * anything is inserted. In the spike, 64 KB took 13 to 23 ms to check and
+ * 256 KB took about 100 ms, over the 50 ms budget; a fixed size makes the
+ * outcome the same on every machine instead of depending on the clock. A
+ * large clean paste is put back by the extension, with its HTML offered to
+ * editors that handle paste themselves.
+ */
+export const LARGE_CLIP = 64 * 1024;
 
-interface SpikeGlobal {
-  __cliptripwireSpike?: boolean;
+export interface PausedView {
+  hidden: boolean;
+  summary: string;
+  findings: { title: string; severity: string; ruleId: string }[];
+  safer: string | null;
+}
+
+export interface PageState {
+  /** True when this script started before any page script, at document_start. */
+  full: boolean;
+  paused: PausedView | null;
+}
+
+interface Pending {
+  target: PasteTarget;
+  text: string;
+  safer: { text: string; label: string } | null;
+  findings: readonly Finding[];
+  warning: WarningHandle | null;
+  hidden: boolean;
+  watcher: { stop(): void } | null;
+}
+
+interface ClipTripwireGlobal {
+  __cliptripwire?: { state(): PageState; choose(choice: Choice): boolean };
   __cliptripwireTest?: { scans: number[]; inserted: string[]; types: string[][]; scan: typeof scan };
 }
 
-const g = globalThis as unknown as SpikeGlobal;
+const g = globalThis as unknown as ClipTripwireGlobal;
 
 /** Synthetic paste events this script dispatches, so it never checks its own. */
 const ours = new WeakSet<Event>();
-/** The open warning's host element, if any. A page can remove it; then the paste is simply dropped. */
-let openWarning: HTMLElement | null = null;
+/** Packs to run. Null until settings load: then every bundled pack runs. */
+let packs: string[] | null = null;
+let pending: Pending | null = null;
+const FULL = document.readyState === "loading" && document.scripts.length === 0;
 
 const SAFER_STEPS = ["redact", "defang", "clean"] as const;
 
-function saferVersion(text: string, findings: readonly Finding[]): { text: string; label: string } | null {
+function saferVersion(text: string, findings: readonly Finding[], options: { packs?: string[] }): { text: string; label: string } | null {
   let current = text;
   let left: readonly Finding[] = findings;
   const done: string[] = [];
   for (const kind of SAFER_STEPS) {
     if (!left.some((f) => f.remedies.includes(kind))) continue;
-    const result = applyRemedy(current, left, kind);
+    const result = applyRemedy(current, left, kind, { ...options, budgetMs: PAUSED_BUDGET_MS });
     current = result.text;
     left = result.rescan.findings;
     done.push({ redact: "secrets redacted", defang: "commands defanged", clean: "hidden characters removed" }[kind]);
@@ -61,9 +99,92 @@ function note(result: ScanResult): string | null {
   return null;
 }
 
-function finishPaste(target: PasteTarget, text: string): void {
-  const how = insert(target, text, ours);
+/** Asks the background worker to set or clear the toolbar badge. Only these two words are ever sent. */
+function signal(kind: "paused-hidden" | "cleared"): void {
+  try {
+    void chrome.runtime.sendMessage({ kind }).catch(() => undefined);
+  } catch {
+    // The extension was reloaded or removed; nothing to tell.
+  }
+}
+
+function finishPaste(target: PasteTarget, text: string, html: string | null = null): void {
+  const how = insert(target, text, ours, html);
   if (TEST_HOOKS) g.__cliptripwireTest?.inserted.push(how);
+}
+
+/** Runs `fn` once this page has focus again: after a choice in the popup, the page is not focused yet. */
+function whenFocused(fn: () => void): void {
+  if (document.hasFocus()) {
+    fn();
+    return;
+  }
+  window.addEventListener("focus", () => fn(), { once: true });
+}
+
+function resolve(choice: Choice, fromPopup: boolean): boolean {
+  const p = pending;
+  if (!p) return false;
+  pending = null;
+  p.watcher?.stop();
+  p.warning?.close();
+  if (p.hidden) signal("cleared");
+  const act = () => {
+    if (choice === "anyway") finishPaste(p.target, p.text);
+    else if (choice === "safer" && p.safer) finishPaste(p.target, p.safer.text);
+    else refocus(p.target);
+  };
+  if (fromPopup) whenFocused(act);
+  else act();
+  return true;
+}
+
+/** Watches the warning; if the page hides or removes it, the paste stays paused and the popup offers the choice. */
+function watch(p: Pending): { stop(): void } {
+  const check = () => {
+    if (pending !== p || p.hidden || !p.warning || p.warning.visible()) return;
+    p.hidden = true;
+    signal("paused-hidden");
+  };
+  const observer = new MutationObserver(check);
+  if (p.warning) observer.observe(p.warning.host, { attributes: true });
+  observer.observe(document.documentElement, { childList: true, attributes: true });
+  const timer = setInterval(check, 1000);
+  queueMicrotask(check);
+  return {
+    stop() {
+      observer.disconnect();
+      clearInterval(timer);
+    },
+  };
+}
+
+function pause(target: PasteTarget, text: string, result: ScanResult, options: { packs?: string[] }): void {
+  // One decision at a time. A second paste while a visible warning is open is
+  // dropped; if the earlier warning was hidden or removed by the page, the
+  // new paste replaces it.
+  if (pending && !pending.hidden && pending.warning?.visible()) return;
+  if (pending) resolve("cancel", false);
+
+  const p: Pending = {
+    target,
+    text,
+    safer: saferVersion(text, result.findings, options),
+    findings: result.findings,
+    warning: null,
+    hidden: false,
+    watcher: null,
+  };
+  pending = p;
+  p.warning = showWarning({
+    findings: p.findings,
+    note: note(result),
+    safer: p.safer?.label ?? null,
+    onChoice: (choice) => {
+      if (pending === p) resolve(choice, false);
+    },
+  });
+  p.watcher = watch(p);
 }
 
 function onPaste(event: ClipboardEvent): void {
@@ -74,48 +195,71 @@ function onPaste(event: ClipboardEvent): void {
   const text = data ? data.getData("text/plain") : "";
   if (text.length === 0) return;
   if (TEST_HOOKS && data) g.__cliptripwireTest?.types.push(Array.from(data.types));
+  const options = packs === null ? {} : { packs };
+  if (packs !== null && packs.length === 0) return; // every pack turned off in the options page
 
-  const started = performance.now();
-  let result = scan({ text }, { budgetMs: HANDLER_BUDGET_MS });
-  let paused = false;
-  if (result.coverage.rulesSkipped.some((r) => r.reason === "budget")) {
-    // Out of time: hold the paste and finish the check rather than let it through unchecked.
+  const stop = () => {
     event.preventDefault();
     event.stopImmediatePropagation();
+  };
+  const started = performance.now();
+  let paused = false;
+  let result: ScanResult;
+  if (text.length > LARGE_CLIP) {
+    stop();
     paused = true;
-    result = scan({ text }, { budgetMs: PAUSED_BUDGET_MS });
+    result = scan({ text }, { ...options, budgetMs: PAUSED_BUDGET_MS });
+  } else {
+    result = scan({ text }, { ...options, budgetMs: HANDLER_BUDGET_MS });
+    if (result.coverage.rulesSkipped.some((r) => r.reason === "budget")) {
+      // Out of time on a slow machine: hold the paste and finish the check.
+      stop();
+      paused = true;
+      result = scan({ text }, { ...options, budgetMs: PAUSED_BUDGET_MS });
+    }
   }
   if (TEST_HOOKS) g.__cliptripwireTest?.scans.push(performance.now() - started);
 
   const clean = result.status === "complete" && result.findings.length === 0;
   if (clean && !paused) return; // untouched: the browser pastes as normal
 
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  stop();
   const target = capture(event);
   if (clean) {
-    finishPaste(target, text);
+    finishPaste(target, text, data ? data.getData("text/html") || null : null);
     return;
   }
-  // One decision at a time: a second paste while a warning is open is dropped.
-  // If the page removed the warning, the first paste was dropped with it.
-  if (openWarning?.isConnected) return;
-  const safer = saferVersion(text, result.findings);
-  openWarning = showWarning({
-    findings: result.findings,
-    note: note(result),
-    safer: safer?.label ?? null,
-    onChoice(choice) {
-      openWarning = null;
-      if (choice === "anyway") finishPaste(target, text);
-      else if (choice === "safer" && safer) finishPaste(target, safer.text);
-      else if (target.kind !== "none") target.el.focus({ preventScroll: true });
-    },
-  });
+  pause(target, text, result, options);
 }
 
-if (!g.__cliptripwireSpike) {
-  g.__cliptripwireSpike = true;
+function state(): PageState {
+  const p = pending;
+  return {
+    full: FULL,
+    paused: p
+      ? {
+          hidden: p.hidden,
+          summary: summary(p.findings.length),
+          findings: p.findings.map((f) => ({ title: f.title, severity: f.severity, ruleId: f.ruleId })),
+          safer: p.safer?.label ?? null,
+        }
+      : null,
+  };
+}
+
+function applySettings(value: unknown): void {
+  packs = enabledPackIds(value, rulePacks.map((p) => p.id));
+}
+
+if (!g.__cliptripwire) {
+  g.__cliptripwire = { state, choose: (choice) => resolve(choice, true) };
   if (TEST_HOOKS) g.__cliptripwireTest = { scans: [], inserted: [], types: [], scan };
   window.addEventListener("paste", onPaste, true);
+  window.addEventListener("pagehide", () => {
+    if (pending?.hidden) signal("cleared");
+  });
+  void chrome.storage.local.get(PACKS_KEY).then((stored) => applySettings(stored[PACKS_KEY]), () => undefined);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && PACKS_KEY in changes) applySettings(changes[PACKS_KEY]?.newValue);
+  });
 }

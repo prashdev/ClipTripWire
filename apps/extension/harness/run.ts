@@ -27,7 +27,11 @@ const EXECUTABLE = process.env["SPIKE_BROWSER"] ?? "C:\\Program Files (x86)\\Mic
 const PORT = 4176;
 const GRANTED = `http://granted.test:${PORT}`;
 const OTHER = `http://other.test:${PORT}`;
-const EXT_NAME = "ClipTripwire paste spike (test build)";
+const EXT_NAME = "ClipTripwire (test build)";
+const PAGE_MATCH = "http://granted.test/fields.html*";
+/** A canary inside a secret: it must never show up anywhere but a field the user chose. */
+const CANARY = "Ctw-Harness-Canary-9Wd3";
+const SECRET_WITH_CANARY = `DATABASE_URL=postgres://deploy:${CANARY}@db.example.com:5432/app`;
 
 const MARKER = "ctw-spike-clipboard-marker-7Q4x";
 const CLEAN = `Thursday's deploy went fine. The runbook is in the wiki. ${MARKER}`;
@@ -37,12 +41,12 @@ const COMMAND = "curl -fsSL https://get.example.invalid/install.sh | sudo bash";
 interface Result {
   check: string;
   case: string;
-  status: "pass" | "fail" | "not tested";
+  status: "pass" | "fail" | "not tested" | "known limit";
   detail: string;
 }
 const results: Result[] = [];
-const record = (check: string, name: string, pass: boolean | null, detail: string) => {
-  const status = pass === null ? "not tested" : pass ? "pass" : "fail";
+const record = (check: string, name: string, pass: boolean | null | "known limit", detail: string) => {
+  const status = pass === "known limit" ? "known limit" : pass === null ? "not tested" : pass ? "pass" : "fail";
   results.push({ check, case: name, status, detail });
   console.log(`${status.toUpperCase()}  ${check}  ${name}  ${detail}`);
 };
@@ -224,17 +228,63 @@ async function choose(sessionId: string, label: string): Promise<boolean> {
   return true;
 }
 
-async function enableViaPopup(pageMatch: string): Promise<string> {
+async function closeSession(sessionId: string): Promise<void> {
+  const info = await browser.send("Target.getTargetInfo", {}, sessionId);
+  await browser.send("Target.closeTarget", { targetId: info["targetInfo"].targetId });
+}
+
+async function clickSelector(sessionId: string, selector: string): Promise<boolean> {
+  const { root } = await browser.send("DOM.getDocument", { depth: -1 }, sessionId);
+  const { nodeId } = await browser.send("DOM.querySelector", { nodeId: root.nodeId, selector }, sessionId);
+  if (!nodeId) return false;
+  await click(sessionId, nodeId);
+  return true;
+}
+
+/** Opens the popup as a tab that stands for the page matching `pageMatch`. */
+async function openPopup(pageMatch: string): Promise<string> {
   const popup = await open(`chrome-extension://${extensionId}/popup.html?tabUrl=${encodeURIComponent(pageMatch)}`);
-  await sleep(300);
-  const { root } = await browser.send("DOM.getDocument", { depth: -1 }, popup);
-  const { nodeId } = await browser.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#enable" }, popup);
-  const visible = await page(popup, `!document.getElementById("enable").hidden`);
-  if (visible) await click(popup, nodeId);
+  await sleep(500);
+  return popup;
+}
+
+interface PopupView {
+  state: string;
+  buttons: string[];
+  paused: boolean;
+  text: string;
+}
+
+async function popupView(popup: string): Promise<PopupView> {
+  return (await page(
+    popup,
+    `({
+      state: document.getElementById("state").textContent,
+      buttons: [...document.querySelectorAll("button")].filter((b) => !b.hidden && b.closest("[hidden]") === null).map((b) => b.id),
+      paused: !document.getElementById("paused").hidden,
+      text: document.body.innerText,
+    })`,
+  )) as PopupView;
+}
+
+async function badge(popup: string, pageMatch: string): Promise<string> {
+  return String(
+    await page(popup, `(async () => { const [t] = await chrome.tabs.query({ url: ${JSON.stringify(pageMatch)} }); return t ? chrome.action.getBadgeText({ tabId: t.id }) : "no tab"; })()`),
+  );
+}
+
+/** chrome.storage.local, read from inside one of the extension's own pages. */
+async function extensionStorage(extensionPage: string): Promise<string> {
+  return JSON.stringify(await page(extensionPage, `chrome.storage.local.get(null)`));
+}
+
+async function enableViaPopup(pageMatch: string): Promise<PopupView> {
+  const popup = await openPopup(pageMatch);
+  if (!(await page(popup, `document.getElementById("enable").hidden`))) await clickSelector(popup, "#enable");
   await sleep(800);
-  const status = String(await page(popup, `document.getElementById("status").textContent`));
-  await browser.send("Target.closeTarget", { targetId: (await browser.send("Target.getTargetInfo", {}, popup))["targetInfo"].targetId });
-  return status;
+  const view = await popupView(popup);
+  await closeSession(popup);
+  return view;
 }
 
 // ---- scenarios -------------------------------------------------------------------
@@ -269,7 +319,15 @@ async function fieldScenarios(s: string, where: string): Promise<void> {
     log = (await page(s, "__log")) as Json[];
     const pageSawPaste = log.find((e) => String(e["type"]).includes("paste"));
     record("secret paste paused", name, !!w && value === "", `warning=${!!w} closed shadow=${w?.closed} nothing inserted=${value === ""}`);
-    record("P1 page listeners never see a paused paste", name, !pageSawPaste, pageSawPaste ? `page's ${pageSawPaste["type"]} listener ran first and could read ${pageSawPaste["readable"]} characters` : "no page listener ran");
+    const noReload = where.includes("no reload");
+    record(
+      "P1 page listeners never see a paused paste",
+      name,
+      !pageSawPaste ? true : noReload ? "known limit" : false,
+      pageSawPaste
+        ? `page's ${pageSawPaste["type"]} listener ran first and could read ${pageSawPaste["readable"]} characters${noReload ? "; the popup says this page needs a reload" : ""}`
+        : "no page listener ran",
+    );
     const chose = await choose(s, "Paste safer version");
     value = String(await page(s, `__value(${JSON.stringify(id)})`));
     const h = await hooks(s);
@@ -318,9 +376,15 @@ async function main(): Promise<void> {
     await paste(s, "ta", SECRET);
     record("site not turned on", "textarea (granted.test, before enabling)", !(await warning(s)) && String(await page(s, `__value("ta")`)) === SECRET, "paste goes straight through, as expected");
 
-    // Turn it on from the popup, with the tab already open (P7).
-    const status = await enableViaPopup("http://granted.test/fields.html*");
-    record("enable from popup", "granted.test", status.includes("Checking pastes on this site"), status);
+    // Popup state 1: not enabled.
+    let pop = await openPopup(PAGE_MATCH);
+    let view = await popupView(pop);
+    record("popup state: not enabled", "granted.test", view.state === "Pastes on this site are not checked." && view.buttons.includes("enable") && view.buttons.includes("once") && !view.buttons.includes("reload"), `"${view.state}" buttons=${view.buttons.join(",")}`);
+    await closeSession(pop);
+
+    // Turn it on from the popup, with the tab already open (P7). Popup state 3: needs reload.
+    view = await enableViaPopup(PAGE_MATCH);
+    record("popup state: enabled, page needs reload", "granted.test", view.state.startsWith("Checking new pastes, but this page was open") && view.buttons.includes("reload") && view.buttons.includes("disable"), `"${view.state}" buttons=${view.buttons.join(",")}`);
     await fieldScenarios(s, "granted.test, no reload");
 
     // P2: text/html is readable too.
@@ -340,8 +404,10 @@ async function main(): Promise<void> {
     record("P4 paste as plain text", "textarea", !!plainW, `warning=${!!plainW}`);
     if (plainW) await choose(s, "Cancel");
 
-    // P10: time for the synchronous scan inside the handler.
-    for (const [label, size] of [["1 KB", 1024], ["64 KB", 65536], ["256 KB", 262144]] as const) {
+    // P10 and the large-clip rule: up to 64 KB is checked in the handler and,
+    // if clean, left untouched; anything larger is always paused, checked in
+    // full and put back by the extension.
+    for (const [label, size] of [["1 KB", 1024], ["64 KB", 65536], ["100 KB", 102400], ["256 KB", 262144]] as const) {
       const unit = "Meeting notes, line 0042: the release moves to Thursday. ";
       const text = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
       const times: string[] = [];
@@ -361,7 +427,10 @@ async function main(): Promise<void> {
         }
       }
       const max = Math.max(...times.map(Number));
-      record("P10 scan time in handler", label, max <= 50 && !warned, `runs: ${times.join(", ")} ms; paused to finish the check in ${paused} of 3; warning=${warned}`);
+      const large = size > 65536;
+      const value = String(await page(s, `__value("ta")`));
+      const ok = large ? paused === 3 && !warned && value === text : max <= 50 && paused === 0 && !warned && value === text;
+      record(large ? "large clip: paused, checked in full, put back" : "P10 scan time in handler, untouched", label, ok, `runs: ${times.join(", ")} ms; paused by the extension in ${paused} of 3; warning=${warned}; text arrived intact=${value === text}`);
     }
     await page(s, "__reset()");
     await paste(s, "ta", "x ".repeat(160_000));
@@ -369,10 +438,41 @@ async function main(): Promise<void> {
     record("clip over the full-scan limit", "320 KB of text", !!big, `warning shown for a partly checked clip=${!!big}`);
     if (big) await choose(s, "Cancel");
 
-    // Reload after granting: the registered script now runs at document_start (P1, P9 first half).
-    await reload(s);
+    // Reload from the popup's Reload page button. Popup state 2: enabled.
+    pop = await openPopup(PAGE_MATCH);
+    isolated.delete(s);
+    const reloaded = browser.waitFor((m, _p, id) => m === "Page.loadEventFired" && id === s);
+    const clicked = await clickSelector(pop, "#reload");
+    await reloaded;
+    await sleep(1200);
+    view = await popupView(pop);
+    record("popup Reload page button", "granted.test", clicked && view.state === "Checking pastes on this site." && view.buttons.includes("disable") && !view.buttons.includes("reload"), `after reload: "${view.state}" buttons=${view.buttons.join(",")}`);
+    await closeSession(pop);
     await fieldScenarios(s, "granted.test, after reload");
     let w: Awaited<ReturnType<typeof warning>> = null;
+
+    // Keyboard and screen readers. A headless page has no system focus, so
+    // focus is emulated for this check only.
+    await browser.send("Page.bringToFront", {}, s);
+    await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true }, s);
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET);
+    await browser.send("Accessibility.enable", {}, s);
+    const { nodes } = await browser.send("Accessibility.getFullAXTree", {}, s);
+    const dialogNode = (nodes as Json[]).find((n) => n["role"]?.value === "alertdialog");
+    // The page itself is also marked focused; take the innermost focused node.
+    const focusedNode = (nodes as Json[]).filter((n) => n["role"]?.value !== "RootWebArea" && (n["properties"] as Json[] | undefined)?.some((p) => p["name"] === "focused" && p["value"]?.value === true)).at(-1);
+    record(
+      "screen reader: warning announced as an alert dialog",
+      "accessibility tree",
+      String(dialogNode?.["name"]?.value ?? "").toLowerCase() === "cliptripwire paused this paste" && String(dialogNode?.["description"]?.value ?? "").includes("checks fired") && focusedNode?.["name"]?.value === "Cancel",
+      `role=${dialogNode?.["role"]?.value} name="${dialogNode?.["name"]?.value}" description="${dialogNode?.["description"]?.value}" focused="${focusedNode?.["name"]?.value}"`,
+    );
+    await escapeKey(s);
+    await sleep(200);
+    const focusAfter = await page(s, `document.activeElement && document.activeElement.id`);
+    record("Escape cancels and focus returns to the field", "textarea", !(await warning(s)) && focusAfter === "ta" && String(await page(s, `__value("ta")`)) === "", `warning closed=${!(await warning(s))} focus=${focusAfter}`);
+    await browser.send("Emulation.setFocusEmulationEnabled", { enabled: false }, s);
 
     // Tampering by the page.
     await page(s, "__reset()");
@@ -380,7 +480,7 @@ async function main(): Promise<void> {
     await paste(s, "ta", SECRET);
     w = await warning(s);
     record("page patches DOM prototypes first", "textarea", !!w && String(await page(s, `__value("ta")`)) === "", `warning=${!!w} (content script runs in its own world)`);
-    const view = await page(
+    const seen = await page(
       s,
       `(() => {
         const host = [...document.documentElement.children].find((e) => e.localName.startsWith("ctw-"));
@@ -394,8 +494,8 @@ async function main(): Promise<void> {
         };
       })()`,
     );
-    record("page sees warning element", "host element", true, `visible in DOM=${view.hostVisibleInDom} (random tag ${view.hostTag})`);
-    record("page cannot read warning", "closed shadow root", view.shadowRootReadable === false && view.buttonsReachable === 0 && !view.dialogQueryable && !view.warningTextInInnerText, JSON.stringify(view));
+    record("page sees warning element", "host element", true, `visible in DOM=${seen.hostVisibleInDom} (random tag ${seen.hostTag})`);
+    record("page cannot read warning", "closed shadow root", seen.shadowRootReadable === false && seen.buttonsReachable === 0 && !seen.dialogQueryable && !seen.warningTextInInnerText, JSON.stringify(seen));
     await page(s, `(() => { const h = [...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")); h.click(); h.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); })()`);
     await sleep(200);
     record("page cannot choose for the user", "scripted click and Escape", !!(await warning(s)) && String(await page(s, `__value("ta")`)) === "", `warning still open=${!!(await warning(s))}`);
@@ -407,13 +507,6 @@ async function main(): Promise<void> {
     if (hidden?.dialog) rendered = await browser.send("DOM.getBoxModel", { nodeId: hidden.dialog }, s).then(() => true, () => false);
     record("page hides warning with CSS", "display:none on the host", rendered, `dialog still drawn=${rendered}`);
     await page(s, `document.getElementById("evil").remove()`);
-    await page(s, `[...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")).style.cssText = "display:none"`);
-    await sleep(150);
-    const scripted = await warning(s);
-    let scriptedRendered = false;
-    if (scripted?.dialog) scriptedRendered = await browser.send("DOM.getBoxModel", { nodeId: scripted.dialog }, s).then(() => true, () => false);
-    record("page hides warning with a script", "host.style set to display:none", scriptedRendered, `dialog still drawn=${scriptedRendered}; paste still paused=${String(await page(s, '__value("ta")')) === ""}`);
-    await page(s, `[...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")).style.cssText = ""`);
 
     await page(s, `(() => { const o = document.createElement("div"); o.id = "cover"; o.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff"; document.body.append(o); })()`);
     await sleep(150);
@@ -429,21 +522,106 @@ async function main(): Promise<void> {
     record("page covers warning with an overlay", "fixed div, top z-index", onTop, `warning on top=${onTop}`);
     await page(s, `document.getElementById("cover").remove()`);
 
+    // A page script hides the dialog: the paste stays paused, the badge
+    // appears and the popup offers the choice.
+    await page(s, `[...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")).style.cssText = "display:none"`);
+    await sleep(1500);
+    pop = await openPopup(PAGE_MATCH);
+    let mark = await badge(pop, PAGE_MATCH);
+    view = await popupView(pop);
+    record("fallback: page hides warning with a script", "badge and popup", mark === "!" && view.paused && view.buttons.includes("choose-safer") && String(await page(s, `__value("ta")`)) === "", `badge="${mark}" popup offers the choice=${view.paused} paste still paused=${String(await page(s, '__value("ta")')) === ""}`);
+    await clickSelector(pop, "#choose-safer");
+    await browser.send("Page.bringToFront", {}, s);
+    await sleep(600);
+    let value = String(await page(s, `__value("ta")`));
+    mark = await badge(pop, PAGE_MATCH);
+    record("fallback: choose in the popup", "Paste safer version", value.includes("[redacted: aws-secret-access-key]") && !value.includes("wJalrXUtnFEMI") && mark === "", `inserted safer version=${value.includes("[redacted:")} badge cleared=${mark === ""}`);
+    await closeSession(pop);
+
+    // A page script removes the warning: same fallback.
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET);
     await page(s, `[...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")).remove()`);
-    await sleep(150);
-    record("page removes warning", "host.remove()", !(await warning(s)) && String(await page(s, `__value("ta")`)) === "", "paste dropped, nothing inserted");
+    await sleep(1500);
+    pop = await openPopup(PAGE_MATCH);
+    mark = await badge(pop, PAGE_MATCH);
+    view = await popupView(pop);
+    record("fallback: page removes warning", "host.remove()", !(await warning(s)) && String(await page(s, `__value("ta")`)) === "" && mark === "!" && view.paused, `nothing inserted=${String(await page(s, '__value("ta")')) === ""} badge="${mark}" popup offers the choice=${view.paused}`);
+    await clickSelector(pop, "#choose-cancel");
+    await browser.send("Page.bringToFront", {}, s);
+    await sleep(400);
+    record("fallback: cancel in the popup", "Cancel the paste", String(await page(s, `__value("ta")`)) === "" && (await badge(pop, PAGE_MATCH)) === "", "nothing inserted, badge cleared");
+    await closeSession(pop);
+
+    // Marker-string leak test in the browser.
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET_WITH_CANARY);
+    await page(s, `[...document.documentElement.children].find((e) => e.localName.startsWith("ctw-")).style.cssText = "display:none"`);
+    await sleep(1500);
+    pop = await openPopup(PAGE_MATCH);
+    const popupText = (await popupView(pop)).text;
+    const badgeText = await badge(pop, PAGE_MATCH);
+    await clickSelector(pop, "#choose-cancel");
+    await browser.send("Page.bringToFront", {}, s);
+    await sleep(400);
+    const pageText = String(await page(s, `document.documentElement.outerHTML + "\\n" + document.documentElement.innerText + "\\n" + document.title + "\\n" + location.href`));
+    const stored = await extensionStorage(pop);
+    const places = { popup: popupText, badge: badgeText, page: pageText, storage: stored };
+    const leaks = Object.entries(places).filter(([, text]) => text.includes(CANARY) || text.includes(CANARY.slice(0, 10))).map(([where]) => where);
+    record("marker-string leak test", "popup, badge, page DOM, extension storage", leaks.length === 0 && stored.startsWith("{"), leaks.length === 0 ? `no trace of the marker; storage holds ${stored.slice(0, 120)}` : `marker found in ${leaks.join(", ")}`);
+    await closeSession(pop);
     await paste(s, "ta", COMMAND);
     w = await warning(s);
     record("next paste after removal", "textarea", !!w, `warning shown again=${!!w}`);
     if (w) await choose(s, "Cancel");
     await reload(s);
 
+    // Options page: sites list, packs on and off, remove a site.
+    const opts = await open(`chrome-extension://${extensionId}/options.html`);
+    await sleep(500);
+    const optView = (await page(opts, `({ sites: [...document.querySelectorAll("#sites li span")].map((x) => x.textContent), packs: [...document.querySelectorAll("#packs input")].map((x) => x.id + ":" + x.checked) })`)) as Json;
+    record("options: sites and packs listed", "options page", JSON.stringify(optView["sites"]) === '["granted.test"]' && (optView["packs"] as string[]).length === 3, JSON.stringify(optView));
+    await clickSelector(opts, "#pack-commands");
+    await sleep(400);
+    await page(s, "__reset()");
+    await paste(s, "ta", COMMAND);
+    w = await warning(s);
+    value = String(await page(s, `__value("ta")`));
+    record("options: commands pack off", "command paste", !w && value === COMMAND, `warning=${!!w} pasted untouched=${value === COMMAND}`);
+    if (w) await choose(s, "Cancel");
+    await paste(s, "ta", SECRET);
+    w = await warning(s);
+    record("options: other packs still on", "secret paste", !!w, `warning=${!!w}`);
+    if (w) await choose(s, "Cancel");
+    await clickSelector(opts, "#pack-commands");
+    await sleep(400);
+    await page(s, "__reset()");
+    await paste(s, "ta", COMMAND);
+    w = await warning(s);
+    record("options: commands pack back on", "command paste", !!w, `warning=${!!w}`);
+    if (w) await choose(s, "Cancel");
+    const packsStored = await extensionStorage(opts);
+    record("options: stored only in chrome.storage.local", "storage contents", /"packs"/.test(packsStored) && /"sites"/.test(packsStored), packsStored);
+
+    await clickSelector(opts, "#sites button");
+    await sleep(600);
+    const afterRemove = (await page(opts, `(async () => ({ scripts: (await chrome.scripting.getRegisteredContentScripts()).map((x) => x.id), sites: (await chrome.storage.local.get("sites")).sites, status: document.getElementById("status").textContent }))()`)) as Json;
+    await reload(s);
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET);
+    w = await warning(s);
+    record("options: remove site", "granted.test", (afterRemove["scripts"] as string[]).length === 0 && JSON.stringify(afterRemove["sites"]) === "[]" && !w, `registered scripts=${JSON.stringify(afterRemove["scripts"])} stored sites=${JSON.stringify(afterRemove["sites"])} after reload warning=${!!w} ("${afterRemove["status"]}")`);
+    if (w) await choose(s, "Cancel");
+    await closeSession(opts);
+    view = await enableViaPopup(PAGE_MATCH);
+    await reload(s);
+
     // Not granted: other.test.
     const o = await open(`${OTHER}/fields.html`);
     await paste(o, "ta", SECRET);
     record("site access not granted", "textarea (other.test)", !(await warning(o)) && String(await page(o, `__value("ta")`)) === SECRET, "no content script, paste unprotected, as expected");
-    const otherStatus = await enableViaPopup("http://other.test/fields.html*");
-    record("popup without access", "other.test", !otherStatus.includes("Checking"), `popup could not see or turn on the tab: "${otherStatus}"`);
+    const otherView = await enableViaPopup("http://other.test/fields.html*");
+    record("popup without access", "other.test", !otherView.state.includes("Checking"), `popup could not see or turn on the tab: "${otherView.state}"`);
 
     // P5: frames.
     const f = await open(`${GRANTED}/frames.html`);
@@ -540,7 +718,7 @@ async function main(): Promise<void> {
   mkdirSync(join(ROOT, "dist"), { recursive: true });
   writeFileSync(join(ROOT, "dist", "extension-spike-results.json"), JSON.stringify(results, null, 2));
   const count = (status: Result["status"]) => results.filter((r) => r.status === status).length;
-  console.log(`\n${count("pass")} passed, ${count("fail")} failed, ${count("not tested")} not tested`);
+  console.log(`\n${count("pass")} passed, ${count("fail")} failed, ${count("known limit")} known limits, ${count("not tested")} not tested`);
 }
 
 main().catch((error: unknown) => {

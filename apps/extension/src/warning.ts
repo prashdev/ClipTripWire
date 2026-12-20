@@ -2,6 +2,10 @@
 // shown as a modal <dialog>, which puts it in the browser's top layer above
 // anything the page draws. It holds no clip text: only how many checks fired,
 // their titles, severities and rule IDs. Everything is set with textContent.
+//
+// Screen readers: the dialog is an alertdialog named by its heading and
+// described by its summary, and focus moves to Cancel when it opens, so the
+// warning is announced. Escape cancels.
 
 import type { Finding } from "../../../packages/core/src/index.ts";
 
@@ -14,6 +18,14 @@ export interface WarningOptions {
   /** Label for the safer button, or null when there is no safer version. */
   safer: string | null;
   onChoice(choice: Choice): void;
+}
+
+export interface WarningHandle {
+  host: HTMLElement;
+  /** True while the dialog is attached, open and actually drawn. */
+  visible(): boolean;
+  /** Closes the dialog without a choice, e.g. when the choice was made in the popup. */
+  close(): void;
 }
 
 const CSS = `
@@ -46,29 +58,37 @@ function randomTag(): string {
   return `ctw-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** Shows the warning and returns its host element. */
-export function showWarning(options: WarningOptions): HTMLElement {
+export function summary(count: number): string {
+  return count === 0 ? "Nothing has been pasted yet." : `${count} ${count === 1 ? "check" : "checks"} fired. Nothing has been pasted yet.`;
+}
+
+export function showWarning(options: WarningOptions): WarningHandle {
   const host = document.createElement(randomTag());
   // Inline !important beats any !important rule in the page's style sheets.
-  // A page script can still change or remove the element; then the paste
-  // stays paused and nothing is inserted.
+  // A page script can still change or remove the element; the content script
+  // notices, keeps the paste paused and offers the choice in the popup.
   for (const [property, value] of [["display", "block"], ["visibility", "visible"], ["opacity", "1"], ["position", "static"], ["contain", "none"]] as const) {
     host.style.setProperty(property, value, "important");
   }
   const root = host.attachShadow({ mode: "closed" });
   const style = make("style", CSS);
   const dialog = make("dialog");
+  dialog.setAttribute("role", "alertdialog");
+  dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", "ctw-title");
+  dialog.setAttribute("aria-describedby", "ctw-summary");
 
   const count = options.findings.length;
   const title = make("h2", "ClipTripwire paused this paste");
   title.id = "ctw-title";
-  dialog.append(title);
-  dialog.append(make("p", count === 0 ? "Nothing has been pasted yet." : `${count} ${count === 1 ? "check" : "checks"} fired. Nothing has been pasted yet.`));
+  const lead = make("p", summary(count));
+  lead.id = "ctw-summary";
+  dialog.append(title, lead);
   if (options.note) dialog.append(make("p", options.note));
 
   if (count > 0) {
     const list = make("ul");
+    list.setAttribute("aria-label", "Checks that fired");
     for (const f of options.findings) {
       const item = make("li");
       item.append(make("span", f.severity, "sev"), document.createTextNode(f.title), make("code", f.ruleId));
@@ -88,14 +108,18 @@ export function showWarning(options: WarningOptions): HTMLElement {
   }
   for (const b of [cancel, anyway, safer]) if (b) b.type = "button";
   dialog.append(buttons);
-  dialog.append(make("p", "The page has not received this paste. It receives only what you choose to paste.", "small"));
+  dialog.append(make("p", "The page has not received this paste. It receives only what you choose to paste. Escape cancels.", "small"));
 
   let done = false;
-  const finish = (choice: Choice) => {
+  const close = () => {
     if (done) return;
     done = true;
-    dialog.close();
+    if (dialog.open) dialog.close();
     host.remove();
+  };
+  const finish = (choice: Choice) => {
+    if (done) return;
+    close();
     options.onChoice(choice);
   };
   // Only real clicks count: a page cannot reach these buttons, but this keeps
@@ -116,5 +140,11 @@ export function showWarning(options: WarningOptions): HTMLElement {
   document.documentElement.append(host);
   dialog.showModal();
   cancel.focus();
-  return host;
+
+  const visible = () => {
+    if (done || !host.isConnected || !dialog.open) return false;
+    const check = (dialog as HTMLElement & { checkVisibility?: (o: Record<string, boolean>) => boolean }).checkVisibility;
+    return check ? check.call(dialog, { checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }) : true;
+  };
+  return { host, visible, close };
 }

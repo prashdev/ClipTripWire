@@ -14,6 +14,7 @@
     "build:play": "node tools/build/playground.ts",
     "serve:play": "node tools/dev/serve.ts",
     "build:extension": "node tools/build/extension.ts",
+    "icons:extension": "node tools/build/extension-icons.ts",
     "spike:extension": "node tools/build/extension.ts --test && node apps/extension/harness/run.ts"
   },
   "devDependencies": {

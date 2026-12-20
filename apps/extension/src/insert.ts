@@ -1,9 +1,10 @@
 // Remembers where a paste was going, and later puts the chosen text there.
 //
 // Insertion tries, in order:
-// 1. a synthetic paste event carrying the chosen text, for editors that
-//    handle paste themselves (most chat and rich-text editors do); if the
-//    page calls preventDefault on it, the page has inserted the text;
+// 1. a synthetic paste event carrying the chosen text (and the original HTML,
+//    when the text is the unchanged original), for editors that handle paste
+//    themselves, as most chat and rich-text editors do; if the page calls
+//    preventDefault on it, the page has inserted the text;
 // 2. document.execCommand("insertText"), which keeps the undo history and
 //    fires beforeinput and input events as a typed insertion does;
 // 3. setRangeText for <input> and <textarea>, followed by an input event.
@@ -39,7 +40,14 @@ export function capture(event: Event): PasteTarget {
   return { kind: "none" };
 }
 
-export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>): InsertedBy {
+/** Puts focus back where the paste was going, without inserting anything. */
+export function refocus(target: PasteTarget): void {
+  if (target.kind === "none") return;
+  target.el.focus({ preventScroll: true });
+  if (target.kind === "field") target.el.setSelectionRange(target.start, target.end);
+}
+
+export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, html: string | null = null): InsertedBy {
   if (target.kind === "none") return "nothing";
   const { el } = target;
   el.focus({ preventScroll: true });
@@ -53,6 +61,7 @@ export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>):
 
   const data = new DataTransfer();
   data.setData("text/plain", text);
+  if (html) data.setData("text/html", html);
   const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true, composed: true });
   ours.add(event);
   if (!el.dispatchEvent(event)) return "page-paste-handler";

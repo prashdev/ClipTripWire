@@ -1,14 +1,29 @@
 {
   "manifest_version": 3,
-  "name": "ClipTripwire paste spike",
-  "version": "0.0.1",
-  "description": "Throwaway prototype that checks pastes on sites you turn it on for. Not for release.",
+  "name": "ClipTripwire",
+  "short_name": "ClipTripwire",
+  "version": "0.1.0",
+  "description": "Warns before you paste a secret, a risky command or hidden text into a site you choose. Checks run on your device.",
   "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["storage", "activeTab", "scripting"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": { "service_worker": "background.js" },
   "action": {
     "default_title": "ClipTripwire",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }

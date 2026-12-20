@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>ClipTripwire settings</title>
+<link rel="stylesheet" href="extension.css">
+<script src="options.js" defer></script>
+</head>
+<body class="options">
+<main>
+  <h1>ClipTripwire settings</h1>
+  <p class="muted">Stored on this device only, in the browser's local storage for this extension. Settings hold no clip content and are not synced to your account.</p>
+
+  <h2 id="sites-h">Sites where pastes are checked</h2>
+  <p class="muted">Turn a site on from the toolbar button while you are on it.</p>
+  <ul id="sites" class="rows" aria-labelledby="sites-h"></ul>
+  <p id="no-sites" class="muted" hidden>No sites yet.</p>
+
+  <h2 id="packs-h">Rule packs</h2>
+  <ul id="packs" class="rows" aria-labelledby="packs-h"></ul>
+
+  <p id="status" class="muted" role="status" aria-live="polite"></p>
+</main>
+</body>
+</html>
