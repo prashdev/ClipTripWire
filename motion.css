@@ -1,0 +1,33 @@
+:root{--ease:cubic-bezier(.2,.75,.2,1)}
+:is(button,a,summary):focus-visible{outline:3px solid #d31b29;outline-offset:4px}
+button,.btn,summary,nav a,footer a,.overview a{touch-action:manipulation}
+@media(prefers-reduced-motion:no-preference){
+html{scroll-behavior:smooth}
+:is(button:not(.keycap),a,summary,.logo,.mark:before,.toggle,.overview section,.window,.demo,.finding,.glyph,summary:after){
+transition:translate .19s var(--ease),scale .18s var(--ease),rotate .24s var(--ease),color .17s,background-color .2s,border-color .2s,box-shadow .22s var(--ease),text-decoration-color .2s}
+nav a:not(.btn),footer a,.overview a{display:inline-block}
+@media(hover:hover) and (pointer:fine){
+:is(.btn,.chip,.tabs button,#extension a,#menu):enabled:hover,a.btn:hover,#extension a:hover{
+translate:0 -3px;box-shadow:0 4px 0 #17171726,0 7px 14px #17171712}
+:is(.quiet,.where,nav a:not(.btn),footer a:not(.btn),.overview a:not(#extension a)):hover{translate:0 -2px;text-decoration-color:#cf1826}
+.brand:hover .logo,.mark:hover:before{rotate:15deg;scale:1.07}
+.mini:hover{translate:0 -2px;box-shadow:3px 6px #171717}
+summary:hover{translate:3px 0}
+summary:hover .glyph,summary:hover:after{color:#cf1826;scale:1.13}
+.overview section:hover,.finding:hover{box-shadow:0 9px 22px #1414140c}
+}
+a.btn:active,button:not(.keycap):enabled:active,#extension a:active{translate:0 1px;scale:.97;box-shadow:none;transition-duration:80ms}
+.toggle:after{transition:transform .21s var(--ease)}
+.mini[aria-checked=false] .toggle{justify-content:end}
+.mini[aria-checked=false] .toggle:after{transform:translateX(-15px)}
+@keyframes arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.hero>div,.intro-block{animation:arrive .42s var(--ease) backwards}
+.demo,.samples{animation:arrive .45s .08s var(--ease) backwards}
+.layout,.statusbar,.rules-box[open] ul,.finding,.checked:not([hidden]),.redacted-wrap:not([hidden]){animation:arrive .25s var(--ease) backwards}
+.finding:nth-child(2){animation-delay:.04s}.finding:nth-child(3){animation-delay:.08s}
+@supports (interpolate-size:allow-keywords){
+details{interpolate-size:allow-keywords}
+details::details-content{block-size:0;overflow:hidden;transition:block-size .25s var(--ease),content-visibility .25s allow-discrete}
+details[open]::details-content{block-size:auto}
+}
+}

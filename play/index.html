@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Playground · ClipTripwire</title>
 <meta name="description" content="Paste text and see which ClipTripwire secrets, command and hidden-text rules it trips. The check runs in your browser tab, and the page is not allowed to connect anywhere.">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ClipTripwire">
 <meta property="og:title" content="Playground · ClipTripwire">
@@ -18,11 +18,12 @@
 <meta property="og:image:alt" content="ClipTripwire: check it before you paste it. A tripwire with a notch and a Tripped tag.">
 <meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#13120e">
+<meta name="theme-color" content="#171717">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://prashdev.github.io/ClipTripWire/play/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317150f'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23ff6a4d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171717'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23cf1826' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="play.css">
+<link rel="stylesheet" href="../motion.css">
 <script type="module" src="js/apps/web/playground/src/main.js"></script>
 </head>
 <body>
@@ -36,7 +37,7 @@
     </a>
     <nav aria-label="Site">
       <ul>
-        <li><a href="../">About</a></li>
+        <li><a href="../">Home</a></li>
         <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">Privacy</a></li>
         <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
       </ul>
@@ -47,13 +48,11 @@
 <main id="main">
   <div class="wrap">
     <div class="intro-block">
-      <span class="tagline">Playground · 34 rules · secrets, commands, hidden text</span>
-      <h1>Check it before you <em>paste it.</em></h1>
-      <p class="lede">Paste or type below. The text is checked in this tab by the detector ClipTripwire is being built on. The page's security policy forbids it from connecting anywhere, so what you paste has nowhere to go.</p>
+      <span class="tagline">Playground · 34 rules</span><h1>Check before you <em>paste.</em></h1><p class="lede">Try a sample or paste your own text. Checks run locally in this tab.</p>
     </div>
 
     <div class="samples" role="group" aria-labelledby="samples-label">
-      <span id="samples-label" class="samples-label">Try a made-up clip</span>
+      <span id="samples-label" class="samples-label">Samples</span>
       <button type="button" class="chip" data-sample="secret-in-log">Secret in a log</button>
       <button type="button" class="chip" data-sample="clean-text">Clean text</button>
       <button type="button" class="chip" data-sample="near-miss">Near miss</button>
@@ -78,7 +77,7 @@
         </div>
         <div class="panel-body">
           <label class="sr" for="editor">Text to check</label>
-          <textarea id="editor" class="editor" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste here and it is checked straight away. Typed text: press Check or Ctrl+Enter."></textarea>
+          <textarea id="editor" class="editor" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste to check instantly, or type and press Ctrl + Enter."></textarea>
           <div id="checked" class="checked" tabindex="0" role="region" aria-label="Checked text, matches highlighted" hidden></div>
         </div>
         <div class="actions">
@@ -122,7 +121,7 @@
       </div>
       <div>
         <h2>Where your text goes</h2>
-        <p>Nowhere. It is checked by a worker in this tab. The page's Content Security Policy blocks every outgoing connection, and nothing is saved, logged or kept after you press Clear or leave the page. GitHub, which hosts these files, sees that the page was loaded, as with any website. <a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/architecture.md">How this is checked</a>.</p>
+        <p>Nowhere. It is checked by a worker in this tab. The page's Content Security Policy blocks every outgoing connection, and nothing is saved, logged or kept after you press Clear or leave the page. The host receives a request when you load the page. <a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/architecture.md">How this is checked</a>.</p>
       </div>
     </section>
   </div>
@@ -140,7 +139,7 @@
       </ul>
     </nav>
     <p>ClipTripwire · Apache-2.0 · every sample clip here is made up</p>
-    <p>No analytics, cookies, storage, forms, external fonts or scripts. Outgoing connections are blocked by the page itself.</p>
+    <p><a href="https://github.com/prashdev/ClipTripWire/blob/main/LICENSE">Apache licence</a> · Adapted interface for ClipTripwire.</p>
   </div>
 </footer>
 </body>
