@@ -75,11 +75,20 @@ describe("live and planned claims", () => {
     const section = /<section[^>]*id="extension"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
     assert.match(section, /Beta 0\.1\.0/);
     assert.match(section, /Not yet in the Chrome Web Store/);
-    assert.match(section, /load it unpacked/);
+    assert.match(section, /Load unpacked/);
     assert.match(section, /Monaco/);
     assert.match(section, /ChatGPT/);
     assert.match(section, /Reload page/);
     assert.match(section, /Stored on this device only/);
+  });
+
+  it("every Get the beta link points at the release for the manifest's version", () => {
+    const version = (JSON.parse(readText("apps/extension/manifest.json")) as { version: string }).version;
+    const release = `https://github.com/prashdev/ClipTripWire/releases/tag/v${version}-beta.1`;
+    const links = [...PAGES.landing.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>(Get the (?:extension )?beta)<\/a>/g)];
+    assert.ok(links.length >= 2, "the hero and the extension section both have a beta link");
+    for (const m of links) assert.equal(m[1], release, `${m[2]} points elsewhere`);
+    assert.ok(readText(`docs/releases/v${version}-beta.1.md`).includes(`cliptripwire-extension-${version}.zip`), "release notes name the zip");
   });
 
   it("the landing page states the five privacy rules", () => {
@@ -225,11 +234,19 @@ describe("site assets", () => {
     assert.equal(view.getUint32(20), 630);
   });
 
-  it("has the false-positive issue template the footer links to", () => {
-    const path = join(ROOT, ".github", "ISSUE_TEMPLATE", "false-positive.md");
-    assert.ok(existsSync(path));
-    const template = readFileSync(path, "utf8");
-    assert.match(template, /synthetic/i);
-    assert.match(template, /never paste a real secret/i);
+  for (const name of ["bug", "false-positive", "missed-detection"]) {
+    it(`has the ${name} issue template, which asks for synthetic examples only`, () => {
+      const path = join(ROOT, ".github", "ISSUE_TEMPLATE", `${name}.md`);
+      assert.ok(existsSync(path));
+      const template = readFileSync(path, "utf8");
+      assert.match(template, /^---\nname: [^\n]+\nabout: [^\n]+\ntitle: [^\n]+\n---\n/);
+      assert.match(template, /synthetic/i);
+      assert.match(template, /never paste a real secret/i);
+    });
+  }
+
+  it("points security reports away from public issues", () => {
+    const config = readText(".github/ISSUE_TEMPLATE/config.yml");
+    assert.match(config, /url: https:\/\/github\.com\/prashdev\/ClipTripWire\/security\/policy/);
   });
 });

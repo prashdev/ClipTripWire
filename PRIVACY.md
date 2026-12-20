@@ -48,7 +48,7 @@ The web playground stores nothing: no settings, no cookies, no browser storage. 
 | Component | Network use |
 | --- | --- |
 | Web playground | Loading the page itself. After that the page cannot make requests at all: its Content Security Policy blocks every outgoing connection. |
-| Chrome extension | Updates through the Chrome Web Store. No requests carry clip content. |
+| Chrome extension | None. The beta is installed by hand from a GitHub release and does not check for updates. A future Chrome Web Store version would be updated by Chrome through the store; no request would carry clip content. |
 | Windows tray app | Optional update checks, which send the app version only. |
 | Send-to-device (planned) | Encrypted content sent between your own devices. See below. |
 

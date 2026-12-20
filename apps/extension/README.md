@@ -1,37 +1,75 @@
 # ClipTripwire for Chrome (beta)
 
-Version 0.1.0. ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. It is not in the Chrome Web Store yet, so you build it and load it yourself.
+ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. You choose: cancel, paste anyway, or paste a safer version.
+
+This is a beta. It is not in the Chrome Web Store, so you install it by hand from a [GitHub release](https://github.com/prashdev/ClipTripWire/releases), and it does not update itself. It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
 
 ## Install
 
-You need [Node.js 24](https://nodejs.org/) or later and a copy of this repository.
+1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0.zip` and `cliptripwire-extension-0.1.0.zip.sha256`.
+2. Check the download is intact (optional, recommended). In the folder you downloaded to:
+   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
+   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0.zip.sha256`
+   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0.zip.sha256`
 
-1. In the repository folder, run:
+   If they do not match, delete the zip and do not install it.
+3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
+4. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
+5. Click **Load unpacked** and choose the folder that holds `manifest.json`.
+6. Optional: pin ClipTripwire from the puzzle-piece menu so its button stays in the toolbar.
 
-   ```
-   corepack pnpm install
-   corepack pnpm build:extension
-   ```
+Nothing is checked yet. On a site where you want pastes checked, click the ClipTripwire button and choose **Check pastes on this site**. Chrome asks for access to that one site. If the page was already open, choose **Reload page** when asked.
 
-   This writes the extension to `dist/extension`.
+## Update
 
-2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `dist/extension` folder.
-4. Pin ClipTripwire to the toolbar if you like. On a site where you want pastes checked, click it and choose **Check pastes on this site**. Chrome asks for access to that one site.
+The beta does not update itself. When a new release comes out:
 
-To update, pull the latest code, build again, and click the reload icon on the extension's card in `chrome://extensions`.
+1. Download and check the new zip as above.
+2. Delete the old files from your ClipTripwire folder, then unzip the new ones into the **same folder**.
+3. In `chrome://extensions`, click the reload icon on the ClipTripwire card.
+4. Reload pages where you use it.
+
+Keeping the same folder keeps your sites and settings. Chrome identifies a hand-installed extension by its folder, so loading it from a different folder installs it again as a new extension, without your sites and settings.
+
+## Uninstall
+
+1. In `chrome://extensions`, click **Remove** on the ClipTripwire card.
+2. Delete the ClipTripwire folder.
+
+Removing it also removes everything it stored (your list of sites and rule-pack settings) and the site access you gave it. It never stored anything you pasted.
 
 ## What it asks for
 
 - `storage`, `activeTab` and `scripting`.
-- Access to a site only when you turn it on for that site.
-- Not `clipboardRead`: it reads only what you paste, at the moment you paste it.
+- Access to a site only when you turn ClipTripwire on for that site, one site at a time.
+- Not `clipboardRead`: it sees only what you paste, at the moment you paste it.
 
-Nothing you paste leaves your device, and the settings it keeps (your sites and rule packs) stay in the browser's local storage. See [PRIVACY.md](../../PRIVACY.md).
+Nothing you paste leaves your device, it makes no network requests, and its settings stay in the browser's local storage. See [PRIVACY.md](../../PRIVACY.md).
 
 ## Known limits
 
-- **Pages already open:** after you turn a site on, reload pages that were already open. Until then, the page's own scripts could see a paste first; the extension says so and offers **Reload page**.
-- **What it can't see:** drag and drop, pages on sites you have not turned on, and editors that read the clipboard themselves instead of receiving a paste.
+- **Pages already open:** after you turn a site on, reload pages that were already open. Until then, the page's own scripts could see a paste first; ClipTripwire says so and offers **Reload page**.
+- **What it can't see:** drag and drop, sites you have not turned on, and editors that read the clipboard themselves instead of receiving a paste.
+- **Large clips:** a clean clip over 64 KB is checked in full and then put back by ClipTripwire; in a page without its own paste handling it arrives as plain text, without formatting.
+
+## Report a problem
+
+Please never paste a real secret, real personal data or a live malicious command into an issue. Make up an example that shows the same thing.
+
+- [Something is broken](https://github.com/prashdev/ClipTripWire/issues/new?template=bug.md)
+- [A check fired on something harmless](https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md)
+- [Something risky was not flagged](https://github.com/prashdev/ClipTripWire/issues/new?template=missed-detection.md)
+- Security vulnerabilities: follow [SECURITY.md](../../SECURITY.md) instead of opening an issue.
+
+## Build it yourself
+
+With [Node.js 24](https://nodejs.org/) and this repository:
+
+```
+corepack pnpm install
+corepack pnpm package:extension
+```
+
+This writes the same zip and checksum to `dist/release`. The build is reproducible: the same commit gives byte-for-byte the same zip, so your checksum should match the release's. Use Node.js 24, because compression comes from Node's built-in zlib. `corepack pnpm build:extension` writes the unzipped extension to `dist/extension` instead.
 
 How it was built and tested: [docs/extension-mvp.md](../../docs/extension-mvp.md).

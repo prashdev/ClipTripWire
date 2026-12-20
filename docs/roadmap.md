@@ -67,7 +67,7 @@ Checks content when you paste into a web page, before the page receives it.
 - Warns inline with the option to paste anyway, cancel, or paste a cleaned version (for example with hidden characters stripped).
 - Per-site off switch.
 
-**Progress:** a [permission spike](extension-spike.md) showed the D5 permission model can stop a paste before the page receives it. An MVP built on it ([Step 9](extension-mvp.md)) is in `apps/extension`. It has popup states, a fallback when a page hides the warning, a fixed rule for large clips, an options page and keyboard and screen-reader support. Automated tests ran in headless Edge, and a manual check in Chrome passed on 2026-12-20, including Monaco and ChatGPT. It is not published in the Chrome Web Store.
+**Progress:** a [permission spike](extension-spike.md) showed the D5 permission model can stop a paste before the page receives it. An MVP built on it ([Step 9](extension-mvp.md)) is in `apps/extension`. It has popup states, a fallback when a page hides the warning, a fixed rule for large clips, an options page and keyboard and screen-reader support. Automated tests ran in headless Edge, and a manual check in Chrome passed on 2026-12-20, including Monaco and ChatGPT. The first beta, `v0.1.0-beta.1`, is published as a [GitHub pre-release](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.1) to install by hand; it is not in the Chrome Web Store.
 
 **Exit criteria:**
 

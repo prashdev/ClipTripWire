@@ -4,7 +4,12 @@ ClipTripwire is a safety tool that reads clipboard content, so a flaw in it can 
 
 ## Supported versions
 
-Nothing has been released yet. Once releases begin, this section will list which versions receive security fixes.
+| Component | Version | Security fixes |
+| --- | --- | --- |
+| Chrome extension | 0.1.0 (beta, `v0.1.0-beta.1`) | Yes, in a new beta release |
+| Web playground | The live page | Yes, as soon as they are deployed |
+
+Only the latest extension release receives fixes.
 
 ## Hearing about security fixes
 
@@ -14,10 +19,10 @@ ClipTripwire does not check for updates by itself, so it cannot tell you when a 
 - Every security fix is published as a **GitHub Security Advisory** on this repository, saying which versions are affected and what to do.
 - **Release notes** list security fixes first.
 
-Nothing has been released yet. Once it is, each part will update like this:
+Each part updates like this:
 
 - **Web playground:** each visit loads the current version.
-- **Chrome extension:** the Chrome Web Store updates it automatically.
+- **Chrome extension (beta):** it is installed by hand and does not update itself. Watch releases as above, then follow the update steps in [apps/extension/README.md](apps/extension/README.md). Once it is in the Chrome Web Store, the store will update it automatically.
 - **Windows tray app:** you download the new version yourself. The app's About panel will show its version and build date, and it will remind you when it is more than three months old.
 
 ## Reporting a vulnerability

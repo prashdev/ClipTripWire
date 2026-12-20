@@ -46,6 +46,16 @@ declare module "node:fs" {
 
 declare module "node:zlib" {
   export function deflateSync(data: Uint8Array, options?: { level?: number }): Uint8Array;
+  export function deflateRawSync(data: Uint8Array, options?: { level?: number }): Uint8Array;
+  export function inflateRawSync(data: Uint8Array): Uint8Array;
+}
+
+declare module "node:crypto" {
+  interface Hash {
+    update(data: Uint8Array | string): Hash;
+    digest(encoding: "hex"): string;
+  }
+  export function createHash(algorithm: "sha256"): Hash;
 }
 
 declare module "node:path" {
@@ -109,6 +119,13 @@ interface ImportMeta {
   readonly dirname: string;
   /** True when this module is the entry point, as in `node file.ts`. */
   readonly main: boolean;
+}
+
+declare class TextEncoder {
+  encode(input?: string): Uint8Array;
+}
+declare class TextDecoder {
+  decode(input?: Uint8Array): string;
 }
 
 declare function setTimeout(fn: (...args: never[]) => void, ms?: number): number;
