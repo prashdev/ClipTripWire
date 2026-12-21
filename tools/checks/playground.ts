@@ -26,6 +26,7 @@ const OPTIONAL_DIRECTIVES: Record<string, readonly string[]> = {
   "worker-src": ["'self'", "'none'"],
   "child-src": ["'self'", "'none'"],
   "frame-src": ["'none'"],
+  "frame-ancestors": ["'none'"],
   "font-src": ["'none'"],
   "media-src": ["'none'"],
   "object-src": ["'none'"],

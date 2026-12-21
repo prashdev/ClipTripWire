@@ -1,0 +1,24 @@
+# Netlify build for the ClipTripwire website: the landing page at / and the
+# web playground at /play/, the same content the GitHub Pages workflow
+# publishes. Like that workflow, it type-checks and runs the tests first and
+# publishes nothing if any step fails.
+
+[build]
+  command = "corepack pnpm install --frozen-lockfile && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build:site"
+  publish = "dist/site"
+
+[build.environment]
+  NODE_VERSION = "24"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT = "0"
+
+# The pages already carry this policy in a <meta> element. Sending it as a
+# header as well also covers what a <meta> element cannot: the playground's
+# Web Worker script, which takes its policy from its own HTTP response
+# (architecture section 6.3), and framing by other sites (frame-ancestors).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; font-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), clipboard-read=()"

@@ -13,6 +13,7 @@
     "eval:write": "node tools/eval/secrets.ts --write eval/reports/secrets.md && node tools/eval/commands.ts --write eval/reports/commands.md && node tools/eval/hidden-text.ts --write eval/reports/hidden-text.md",
     "build:play": "node tools/build/playground.ts",
     "serve:play": "node tools/dev/serve.ts",
+    "build:site": "node tools/build/site.ts",
     "build:extension": "node tools/build/extension.ts",
     "icons:extension": "node tools/build/extension-icons.ts",
     "package:extension": "node tools/build/package-extension.ts",
