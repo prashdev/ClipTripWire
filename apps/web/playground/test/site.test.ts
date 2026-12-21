@@ -130,6 +130,7 @@ describe("live and planned claims", () => {
     assert.deepEqual(checkCsp(PAGES.landing), []);
     assert.deepEqual(checkHtml(PAGES.landing), []);
     assert.deepEqual(checkSource(readText("ClipTripWire/site.js"), "site.js"), []);
+    assert.deepEqual(checkSource(readText("ClipTripWire/motion.js"), "motion.js"), []);
   });
 
   it("the landing page's motion respects reduced motion and never hides content without its script", () => {
@@ -138,6 +139,10 @@ describe("live and planned claims", () => {
     assert.doesNotMatch(css, /^\[data-reveal\]\s*\{[^}]*opacity:\s*0/m, "content is hidden only under .motion, which the script adds");
     assert.match(css, /\.motion \[data-reveal\] \{ opacity: 0/);
     assert.match(readText("ClipTripWire/site.js"), /prefers-reduced-motion: reduce/);
+    const motion = readText("ClipTripWire/motion.js");
+    assert.match(motion, /prefers-reduced-motion: reduce/);
+    assert.match(motion, /if \(reduce\.matches\) return;/, "dropdowns skip animation under reduced motion");
+    for (const [name, html] of Object.entries(PAGES)) assert.match(html, /<script src="(?:\.\.\/)?motion\.js" defer><\/script>/, `${name} loads the shared motion script`);
   });
 
   it("no page or README says nothing exists yet", () => {
