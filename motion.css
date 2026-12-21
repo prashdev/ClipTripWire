@@ -25,9 +25,7 @@ a.btn:active,button:not(.keycap):enabled:active,#extension a:active{translate:0 
 .demo,.samples{animation:arrive .45s .08s var(--ease) backwards}
 .layout,.statusbar,.rules-box[open] ul,.finding,.checked:not([hidden]),.redacted-wrap:not([hidden]){animation:arrive .25s var(--ease) backwards}
 .finding:nth-child(2){animation-delay:.04s}.finding:nth-child(3){animation-delay:.08s}
-@supports (interpolate-size:allow-keywords){
-details{interpolate-size:allow-keywords}
-details::details-content{block-size:0;overflow:hidden;transition:block-size .25s var(--ease),content-visibility .25s allow-discrete}
-details[open]::details-content{block-size:auto}
-}
+details.animating{overflow:hidden}
+summary:after{display:inline-block;transition:rotate .28s var(--ease),color .17s,scale .18s var(--ease)}
+.demo .panel{transition:background-color .25s}
 }

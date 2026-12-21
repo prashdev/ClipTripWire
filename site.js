@@ -15,8 +15,15 @@ sample.textContent=plain;
 if(highlight){const mark=document.createElement('span');mark.textContent=highlight.replace('</span>','');sample.append(mark)}
 $('state').textContent=['Paste paused','Safer version pasted','Paste cancelled','Pasted as copied'][mode];$('icon').textContent=['Ⅱ','✓','×','!'][mode];$('why').textContent=[msg,'The sample destination received the edited text shown above.','The destination received nothing.','The original sample went through. Sensitive values stay masked in this demo.'][mode];$('actions').replaceChildren();for(let [label,m] of mode?[['Replay example',0]]:[['Paste safer version',1],['Cancel',2],['Paste anyway',3]]){let b=document.createElement('button');b.type='button';b.textContent=label;b.className=m===3?'quiet':m===2?'btn alt':'btn';b.onclick=()=>{render(current,m);$('actions').firstChild.focus({preventScroll:true})};$('actions').append(b)}}
 tabs.forEach((b,i)=>b.onclick=()=>render(i));render(0);
-const nav=document.querySelector('nav');const closeMenu=()=>{nav.classList.remove('open');$('menu').setAttribute('aria-expanded',false)};$('menu').onclick=()=>{$('menu').setAttribute('aria-expanded',nav.classList.toggle('open'))};nav.onclick=closeMenu;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.contains('open')){closeMenu();$('menu').focus()}});
+const nav=document.querySelector('nav');const ease='cubic-bezier(.2,.75,.2,1)';
+const openMenu=()=>{nav.getAnimations().forEach(a=>a.cancel());nav.classList.add('open');$('menu').setAttribute('aria-expanded',true);
+ if(!motionOK())return;nav.animate([{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}],{duration:240,easing:ease});
+ [...nav.children].forEach((link,i)=>link.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:260,delay:50+i*35,easing:ease,fill:'backwards'}))};
+const closeMenu=()=>{if($('menu').getAttribute('aria-expanded')!=='true')return;$('menu').setAttribute('aria-expanded',false);
+ if(!motionOK()){nav.classList.remove('open');return}
+ nav.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-8px)'}],{duration:170,easing:'ease-in'}).onfinish=()=>{if($('menu').getAttribute('aria-expanded')!=='true')nav.classList.remove('open')}};
+$('menu').onclick=()=>$('menu').getAttribute('aria-expanded')==='true'?closeMenu():openMenu();nav.onclick=closeMenu;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('menu').getAttribute('aria-expanded')==='true'){closeMenu();$('menu').focus()}});
 const caps=[...document.querySelectorAll('.keycap')];
 for(const cap of caps)cap.onclick=()=>{
  if(motionOK())caps.forEach((key,i)=>{const img=key.querySelector('img');img.getAnimations().forEach(a=>a.cancel());img.animate([{transform:'scale(1)'},{transform:'translateY(.72%) scale(.954)',offset:.36},{transform:'translateY(-.28%) scale(1.012)',offset:.78},{transform:getComputedStyle(img).transform}],{duration:340,delay:i*85,easing:'ease-out'})});
