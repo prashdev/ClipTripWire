@@ -79,3 +79,32 @@ section.grid{padding:90px 0;border-bottom:1px solid var(--line);align-items:star
 .motion [data-reveal] { opacity: 0;transform:translateY(9px);transition:opacity .35s,transform .35s}
 .motion [data-reveal].shown,.motion [data-reveal]:focus-within {opacity:1;transform:none}
 @media (prefers-reduced-motion: reduce){.motion [data-reveal]{opacity:1;transform:none;transition:none}}
+
+/* ---- How it works: numbered steps, all equal ---- */
+ol.timeline{list-style:none;padding:0}
+.timeline.steps{counter-reset:step}
+.timeline.steps li{flex:1;border-top:2px solid #cdcdcd;position:relative;padding:16px 12px 0 0;font-size:15px;color:#525252;counter-increment:step}
+.timeline.steps li:before{content:'';position:absolute;top:-7px;left:0;background:var(--wine);border-radius:50%;width:12px;height:12px;box-shadow:0 0 0 4px #ffffff}
+.timeline.steps strong{display:block;color:var(--wine);font-size:17px;margin-bottom:4px}
+.timeline.steps strong:before{content:counter(step) '. '}
+
+/* ---- phones and small tablets ---- */
+@media(max-width:810px){
+  .timeline.steps li{padding:0 0 14px 20px;border:0;border-left:2px solid #cdcdcd}
+  .timeline.steps li:last-child{padding-bottom:0}
+  .timeline.steps li:before{top:2px;left:-7px}
+  /* Every tap target at least 44px tall, as WCAG 2.5.5 and the platform guidelines advise. */
+  #menu,.brand,.btn,.tabs button,.quiet,.overview summary{min-height:44px}
+  .mini small{font-size:13px}
+  .quiet,.overview section>a,footer a{display:inline-flex;align-items:center;min-height:44px}
+  nav.open{gap:2px;box-shadow:0 24px 40px -24px rgba(0,0,0,.35);border-radius:0 0 12px 12px}
+  nav.open a:not(.btn){display:flex;align-items:center;justify-content:center;min-height:48px;width:100%;border-radius:8px;font-size:16px}
+  nav.open a.btn{margin-top:8px;min-height:48px}
+  footer{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:center}
+  footer b,footer .btn{grid-column:1/-1}
+  footer .btn{margin:10px 0 8px}
+  .band .wrap{font-size:13px}
+}
+@media(max-width:395px){
+  .band .wrap{font-size:13px}
+}

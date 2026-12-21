@@ -26,7 +26,7 @@ const FOOTER_LINKS = [
   "https://github.com/prashdev/ClipTripWire",
   "https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md",
   "https://github.com/prashdev/ClipTripWire/blob/main/SECURITY.md",
-  "https://github.com/prashdev/ClipTripWire/blob/main/docs/roadmap.md",
+  "https://github.com/prashdev/ClipTripWire/releases",
   "https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md",
 ];
 
@@ -54,11 +54,20 @@ describe("live and planned claims", () => {
     assert.equal(Number(tile("hidden-text")), LIVE.hidden);
   });
 
-  it("the landing page labels every pack that is not live as Planned", () => {
-    const planned = [...PAGES.landing.matchAll(/<article class="tile planned"[^>]*>([\s\S]*?)<\/article>/g)].map((m) => m[1] ?? "");
-    const names = planned.map((t) => /<h3>([^<]*)<\/h3>/.exec(t)?.[1]);
-    assert.deepEqual(names, ["Personal data", "Lookalike links", "Address swaps"]);
-    for (const t of planned) assert.match(t, /<p class="tile-count">Planned<\/p>/);
+  it("neither page discloses future plans: no roadmap, no planned or upcoming features", () => {
+    for (const [name, html] of Object.entries(PAGES)) {
+      const text = html.replace(/<[^>]*>/g, " ");
+      assert.doesNotMatch(text, /\broadmap\b|\bplanned\b|\bupcoming\b|coming soon|\bnot yet\b|\bnext\b[^.]*\b(?:release|version|step)\b/i, `${name} mentions future plans`);
+      assert.doesNotMatch(html, /docs\/roadmap\.md/, `${name} links to the roadmap`);
+    }
+  });
+
+  it("the landing page explains how it works, and what it does not catch", () => {
+    const section = /<section[^>]*id="how"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
+    assert.deepEqual([...section.matchAll(/<li><strong>([^<]*)<\/strong>/g)].map((m) => m[1]), ["Paste", "Pause", "Decide"]);
+    assert.match(section, /What it does not catch/);
+    assert.match(section, /not that a paste is safe/);
+    assert.match(PAGES.landing, /<a href="#how">How it works<\/a>/);
   });
 
   it("the hero has the headline, one supporting line and both calls to action, and claims nothing that is planned", () => {
@@ -74,7 +83,7 @@ describe("live and planned claims", () => {
   it("the extension is presented as a beta that is not yet in the Chrome Web Store, checked by hand", () => {
     const section = /<section[^>]*id="extension"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
     assert.match(section, /Beta 0\.1\.0/);
-    assert.match(section, /Not yet in the Chrome Web Store/);
+    assert.match(section, /not the Chrome Web Store/);
     assert.match(section, /Load unpacked/);
     assert.match(section, /Monaco/);
     assert.match(section, /ChatGPT/);
@@ -217,7 +226,7 @@ for (const [name, html] of Object.entries(PAGES)) {
       assert.match(css, /:focus-visible\s*\{\s*outline:\s*3px solid/);
     });
 
-    it("links to GitHub, privacy, security, the roadmap and false-positive reports in the footer", () => {
+    it("links to GitHub, privacy, security, releases and false-positive reports in the footer", () => {
       const foot = footer(html);
       for (const href of FOOTER_LINKS) assert.ok(foot.includes(`href="${href}"`), `${name} footer lacks ${href}`);
       assert.match(foot, /Report a false positive/);

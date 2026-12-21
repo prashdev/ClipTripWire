@@ -194,3 +194,15 @@ input{accent-color:var(--signal)}.notes{margin:32px 0;padding:22px 0;border-colo
 .statusbar:is([data-tone=error],[data-tone=skipped]){--signal:var(--danger)}
 body:has(.finding[data-severity=high],.finding[data-severity=critical]) .statusbar{border-left-color:var(--danger)}
 h1 em{text-decoration:underline;text-decoration-color:#d41d29;text-decoration-thickness:.055em;text-underline-offset:.08em}
+
+/* ---- phones and small tablets: every tap target at least 44px tall ---- */
+@media (max-width:50.625rem){
+  .top nav a,.foot-links a,.rules-box summary,a.how-link{display:inline-flex;align-items:center;min-height:44px}
+  .top nav ul{gap:.25rem 1rem}
+  .mark{min-height:44px}
+  .top nav ul{align-items:center}
+  .chip,.btn{min-height:44px}
+  .reveal{min-height:44px}
+  .reveal input{width:1.35rem;height:1.35rem}
+  .foot-links{gap:0 1.25rem}
+}
