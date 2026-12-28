@@ -22,6 +22,7 @@ const ui = {
   site: $("site"),
   state: $("state"),
   paused: $("paused"),
+  noticed: $("noticed"),
   pausedWhy: $("paused-why"),
   pausedFindings: $<HTMLUListElement>("paused-findings"),
   chooseCancel: $<HTMLButtonElement>("choose-cancel"),
@@ -66,6 +67,7 @@ function show(...buttons: HTMLButtonElement[]): void {
 }
 
 function drawPaused(state: PageState | null): void {
+  ui.noticed.hidden = !state?.noticed;
   const p = state?.paused;
   ui.paused.hidden = !p;
   if (!p) return;

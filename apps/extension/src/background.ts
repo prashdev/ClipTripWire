@@ -5,7 +5,7 @@
 //    browser start, register the content script again for every site the
 //    user turned on that still has access.
 // 2. Set or clear the toolbar badge for a tab when its content script says a
-//    paste is paused behind a warning the page hid. The message is one of two
+//    paste is paused behind a warning the page hid. The message is one of three
 //    fixed words; anything else is ignored.
 
 import { restoreRegistrations } from "./sites.ts";
@@ -21,6 +21,10 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     void chrome.action.setBadgeBackgroundColor({ tabId, color: "#b8321b" });
     void chrome.action.setBadgeText({ tabId, text: "!" });
     void chrome.action.setTitle({ tabId, title: "ClipTripwire: a paste is paused on this page. Open to choose." });
+  } else if (kind === "noticed") {
+    void chrome.action.setBadgeBackgroundColor({ tabId, color: "#5a5447" });
+    void chrome.action.setBadgeText({ tabId, text: "·" });
+    void chrome.action.setTitle({ tabId, title: "ClipTripwire: the last paste held text the page you copied from kept out of sight." });
   } else if (kind === "cleared") {
     void chrome.action.setBadgeText({ tabId, text: "" });
     void chrome.action.setTitle({ tabId, title: "ClipTripwire" });

@@ -49,7 +49,7 @@ Chrome copies each element's computed style into a `style` attribute, so the rea
 | --- | --- | --- | --- |
 | `opacity:0` | Both | Leaves it out | Another way to hide |
 | `font-size:0` | Both | Leaves it out | Another way to hide |
-| White text, background set by the page | Both | Leaves it out | Chrome fills in the page's white background, so the usual trick is still visible in the styles |
+| White text, background set by the page | Both | Leaves it out | If the page sets a white background, Chrome states it, so the trick is visible in the styles. **Correction, found while building the detector:** if the page sets no background, Chrome states none, and the text cannot be told from readable white text by style alone |
 | **White text on a dark gradient (readable)** | Both | **Wrongly leaves it out** | Chrome drops the gradient and writes `background-color: rgb(255, 255, 255)`. It looks identical to white on white |
 | Light text from a dark page | Both | Keeps it | Chrome writes the dark background, so this is handled |
 | Accessible icon link, "(opens in a new tab)" | Both | Leaves it out | Harmless, and styled exactly like the screen-reader-only sample |

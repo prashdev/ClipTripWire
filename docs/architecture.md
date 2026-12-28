@@ -98,7 +98,7 @@ Both functions are pure and synchronous. Same input, same output, no side effect
 ```ts
 interface ScanInput {
   text: string;            // the clip, as plain text
-  html?: string;           // the text/html flavour, if the surface has one (see 3.5)
+  // text/html goes to scanHtml(), which returns positions in the HTML (see 3.5)
   context?: ScanContext;
 }
 
@@ -218,13 +218,13 @@ An earlier version of this section planned to report text present in the HTML an
 
 **Design:**
 
-1. A surface that has the HTML version passes it in `html`. The paste event provides it without `clipboardRead`.
+1. A surface that has the HTML version passes it to `scanHtml()`. The paste event provides it without `clipboardRead`.
 2. A small, size-limited tokeniser in the core, with no DOM, finds text hidden by its inline styles. Chrome writes each element's computed style there, so hiding done by a style sheet is visible too.
 3. The hidden text is scanned with the existing packs. High severity only if it trips a rule; low for a sentence or more that trips nothing; silent when short.
 4. A difference between the two versions is never a finding by itself. Nor are `href`, alt text, `aria-label` or Windows' `StartFragment` and `EndFragment` comments.
 5. Findings hold the technique and positions, never the text (section 3.4).
 
-> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Until it ships, the extension checks `text/plain` only, so text hidden in page-written HTML is not checked.
+> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Built on `feature/html-hidden-text`; results and limits are in [html-hidden-text-detector.md](html-hidden-text-detector.md). The released beta 0.1.0 checks `text/plain` only.
 
 ## 4. Rule-pack format
 
@@ -315,7 +315,6 @@ Built-in detectors, each implemented and tested in `packages/core/src/engine/bui
 | `bidi-controls` | Per line: bidirectional embedding, override and isolate controls where there is an override, a control left open or closed without an opener, or no right-to-left letter on the line. Reports first to last control, with the fact `unterminated-block` when one is left open | none |
 | `mixed-script` | Words or hostnames mixing scripts, such as Latin with Cyrillic | `scope`: `identifiers` or `hostnames` |
 | `url-lookalike` | Punycode hostnames and links whose visible text and target disagree | none |
-| `html-hidden-text` | Proposed (D18): text in `text/html` hidden by its inline styles, scanned with the other packs (section 3.5) | none |
 | `wallet-address` | Address-shaped strings for a fixed list of currencies, with checksum where one exists | `currencies`: subset of a fixed list |
 | `address-swap` | An address-shaped clip that differs from the previous clip of the same shape (desktop only) | `windowMs`: 1000–120000 |
 
@@ -533,7 +532,7 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 
 - The warning UI lives in a closed shadow root, so page styles cannot break it and page scripts cannot read it through `element.shadowRoot`.
 - Clip content is never written to the DOM outside that shadow root, never put in an attribute and never sent with `postMessage`.
-- The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind: "paused-hidden" }` or `{ kind: "cleared" }`, asking for the toolbar badge, and the build fails on any other message.
+- The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind }`, one of `"paused-hidden"`, `"noticed"` or `"cleared"`, asking for the toolbar badge, and the build fails on any other message.
 - The popup reads the page state through `chrome.scripting.executeScript` in the isolated world: whether protection started at page load, and the titles, severities and rule IDs of a paused paste. Never the text.
 - If the page hides or removes the warning, the paste stays paused and the popup offers the choice ([Step 9](extension-mvp.md)).
 - No remote code. Manifest V3 forbids it anyway, and the CSP blocks it.

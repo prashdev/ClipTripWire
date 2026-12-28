@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
 import { commandFixtures } from "../fixtures/commands.fixtures.ts";
 import { hiddenTextFixtures } from "../fixtures/hidden-text.fixtures.ts";
+import { htmlFixtures } from "../fixtures/html.fixtures.ts";
 import { CORE_DIR, readCoreFile } from "./helpers.ts";
 
 // Architecture section 10.2. Fixtures must be synthetic, and must not hold a
@@ -87,6 +88,12 @@ describe("fixture hygiene", () => {
       for (const host of hostsIn(fixture.text)) {
         assert.match(host, RESERVED_HOST, `${fixture.id} uses ${host}`);
       }
+    });
+  }
+
+  for (const fixture of htmlFixtures) {
+    it(`${fixture.id} uses only reserved hosts`, () => {
+      for (const host of hostsIn(`${fixture.text} ${fixture.html}`)) assert.match(host, RESERVED_HOST, `${fixture.id} uses ${host}`);
     });
   }
 

@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { applyRemedy, scan, showInvisible } from "../src/index.ts";
+import { applyRemedy, scan, scanHtml, showInvisible, visibleText, withoutHidden } from "../src/index.ts";
+import { htmlFixtures } from "../fixtures/html.fixtures.ts";
 import { secretFixtures } from "../fixtures/secrets.fixtures.ts";
 import { commandFixtures } from "../fixtures/commands.fixtures.ts";
 import { hiddenTextFixtures } from "../fixtures/hidden-text.fixtures.ts";
@@ -94,6 +95,11 @@ describe("engine makes no calls at run time", () => {
         const result = scan({ text: fixture.text });
         for (const remedy of ["redact", "defang", "clean", "remove-lines"] as const) applyRemedy(fixture.text, result.findings, remedy);
         showInvisible(fixture.text);
+      }
+      for (const f of htmlFixtures) {
+        scanHtml(f);
+        withoutHidden(f.text, f.html);
+        visibleText(f.html);
       }
     } finally {
       for (const [name, value] of saved) g[name] = value;
