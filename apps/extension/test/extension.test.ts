@@ -80,6 +80,8 @@ var chrome = {
 };
 var crypto = { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = i * 37; return a; } };
 var performance = { now: () => 0 };
+var __date = Date;
+Date.now = () => 0; // the scan's clock: stopped, so a slow test machine cannot run out its time budget
 var setInterval = () => 1, clearInterval = () => {}, queueMicrotask = (f) => f();
 `;
 
@@ -166,6 +168,17 @@ describe("large clips", () => {
 
   it(`lets a clean clip of exactly ${LARGE_CLIP} characters through untouched`, () => {
     assert.deepEqual(paste(freshSandbox(), filler(LARGE_CLIP)).calls, []);
+  });
+
+  it("on a slow machine, holds a clean clip, finishes the check and puts it back", () => {
+    const s = freshSandbox();
+    let now = 0;
+    s["__date"].now = () => (now += 10); // past the 50 ms budget after a few rules
+    const text = filler(LARGE_CLIP);
+    const { calls } = paste(s, text);
+    assert.ok(calls.includes("preventDefault") && calls.includes("stop"));
+    assert.deepEqual(list(s, "__inserted"), [text]);
+    assert.equal(api(s).state().paused, null, "no warning for a clean clip");
   });
 
   it("pauses a clean clip one character longer, checks all of it, and puts it back", () => {
