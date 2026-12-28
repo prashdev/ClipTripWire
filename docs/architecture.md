@@ -98,7 +98,7 @@ Both functions are pure and synchronous. Same input, same output, no side effect
 ```ts
 interface ScanInput {
   text: string;            // the clip, as plain text
-  html?: string;           // the text/html flavour, if the surface has one (see 3.5)
+  // text/html goes to scanHtml(), which returns positions in the HTML (see 3.5)
   context?: ScanContext;
 }
 
@@ -211,7 +211,20 @@ Spans are UTF-16 offsets because both JavaScript strings and Windows `CF_UNICODE
 
 When you copy from a web page, the clipboard often holds two versions: `text/plain` and `text/html`. A rich editor pastes the HTML one. Hidden content, such as a `display:none` span or white text, can exist in the HTML and not in the plain text.
 
-When a surface has the HTML version, it passes it in `html`. The engine extracts all text from it, including text that would be hidden when rendered, using a small tokeniser rather than a DOM. It then reports anything present in the HTML but missing from the plain text as a `hidden-text` finding. Spans for these findings point into the extracted HTML text and carry `label: "html-only"`.
+An earlier version of this section planned to report text present in the HTML and absent from the plain text. [Measurements in Chrome](html-hidden-text-spike.md) showed that this does not work:
+
+- **Copied by selection:** `display:none`, `visibility:hidden` and comments are not copied at all. Text hidden by colour, position, clipping, opacity or font size is in both versions.
+- **Written by the page** (a copy handler or "Copy" button): hidden text can be in the HTML only, but harmless pages also make the two versions differ.
+
+**Design:**
+
+1. A surface that has the HTML version passes it to `scanHtml()`. The paste event provides it without `clipboardRead`.
+2. A small, size-limited tokeniser in the core, with no DOM, finds text hidden by its inline styles. Chrome writes each element's computed style there, so hiding done by a style sheet is visible too.
+3. The hidden text is scanned with the existing packs. High severity only if it trips a rule; low for a sentence or more that trips nothing; silent when short.
+4. A difference between the two versions is never a finding by itself. Nor are `href`, alt text, `aria-label` or Windows' `StartFragment` and `EndFragment` comments.
+5. Findings hold the technique and positions, never the text (section 3.4).
+
+> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Built on `feature/html-hidden-text`; results and limits are in [html-hidden-text-detector.md](html-hidden-text-detector.md). The released beta 0.1.0 checks `text/plain` only.
 
 ## 4. Rule-pack format
 
@@ -302,7 +315,6 @@ Built-in detectors, each implemented and tested in `packages/core/src/engine/bui
 | `bidi-controls` | Per line: bidirectional embedding, override and isolate controls where there is an override, a control left open or closed without an opener, or no right-to-left letter on the line. Reports first to last control, with the fact `unterminated-block` when one is left open | none |
 | `mixed-script` | Words or hostnames mixing scripts, such as Latin with Cyrillic | `scope`: `identifiers` or `hostnames` |
 | `url-lookalike` | Punycode hostnames and links whose visible text and target disagree | none |
-| `html-hidden-text` | Text present in `text/html` and absent from `text/plain` (section 3.5) | none |
 | `wallet-address` | Address-shaped strings for a fixed list of currencies, with checksum where one exists | `currencies`: subset of a fixed list |
 | `address-swap` | An address-shaped clip that differs from the previous clip of the same shape (desktop only) | `windowMs`: 1000–120000 |
 
@@ -401,6 +413,8 @@ Rules for remedies:
 | medium | Shown | Paste paused, choice required (user can lower to badge) | Notification |
 | low | Shown | Badge only, paste goes through | Tray icon change only |
 | info | Shown | Not shown | Not shown |
+
+In the extension, a paste that could not be fully checked is always paused, whatever was found. A paused paste also lists its low findings. The released beta 0.1.0 paused for every severity; this was corrected on `feature/html-hidden-text`.
 
 ## 6. Data flow
 
@@ -520,7 +534,7 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 
 - The warning UI lives in a closed shadow root, so page styles cannot break it and page scripts cannot read it through `element.shadowRoot`.
 - Clip content is never written to the DOM outside that shadow root, never put in an attribute and never sent with `postMessage`.
-- The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind: "paused-hidden" }` or `{ kind: "cleared" }`, asking for the toolbar badge, and the build fails on any other message.
+- The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind }`, one of `"paused-hidden"`, `"noticed"` or `"cleared"`, asking for the toolbar badge, and the build fails on any other message.
 - The popup reads the page state through `chrome.scripting.executeScript` in the isolated world: whether protection started at page load, and the titles, severities and rule IDs of a paused paste. Never the text.
 - If the page hides or removes the warning, the paste stays paused and the popup offers the choice ([Step 9](extension-mvp.md)).
 - No remote code. Manifest V3 forbids it anyway, and the CSP blocks it.
@@ -737,3 +751,4 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | D15 | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` | Approved | 2026-12-19 | Account settings; the maintainer applies them |
 | D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
 | D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |
+| D18 | Read `text/html` from the paste event and detect text hidden by inline styles (section 3.5) | Approved | 2026-12-28 | Raised by the [hidden HTML spike](html-hidden-text-spike.md). No new permission. HTML is held in memory for the check only. Recommended: yes |

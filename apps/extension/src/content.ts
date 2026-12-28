@@ -11,8 +11,8 @@
 // this script, through chrome.scripting, for its state: whether protection
 // started at page load, and the titles of the checks on a paused paste.
 
-import { applyRemedy, rulePacks, scan } from "../../../packages/core/src/index.ts";
-import type { Finding, ScanResult } from "../../../packages/core/src/index.ts";
+import { applyRemedy, rulePacks, scan, scanHtml, visibleText, withoutHidden } from "../../../packages/core/src/index.ts";
+import type { Finding, HtmlResult, ScanResult } from "../../../packages/core/src/index.ts";
 import { capture, insert, refocus, type PasteTarget } from "./insert.ts";
 import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
 import { PACKS_KEY, enabledPackIds } from "./settings.ts";
@@ -34,14 +34,23 @@ const PAUSED_BUDGET_MS = 2000;
  */
 export const LARGE_CLIP = 64 * 1024;
 
+/** What may be shown about a finding: never the text. */
+export interface FindingView {
+  title: string;
+  severity: string;
+  ruleId: string;
+}
+
 export interface PausedView {
   hidden: boolean;
   summary: string;
-  findings: { title: string; severity: string; ruleId: string }[];
+  findings: FindingView[];
   safer: string | null;
 }
 
 export interface PageState {
+  /** Low findings in the last paste, which went through. */
+  noticed: FindingView[];
   /** True when this script started before any page script, at document_start. */
   full: boolean;
   paused: PausedView | null;
@@ -50,6 +59,8 @@ export interface PageState {
 interface Pending {
   target: PasteTarget;
   text: string;
+  /** The original HTML, kept only when hidden text was found in it, so that Paste anyway pastes the original. */
+  html: string | null;
   safer: { text: string; label: string } | null;
   findings: readonly Finding[];
   warning: WarningHandle | null;
@@ -69,14 +80,31 @@ const ours = new WeakSet<Event>();
 /** Packs to run. Null until settings load: then every bundled pack runs. */
 let packs: string[] | null = null;
 let pending: Pending | null = null;
+let noticed: FindingView[] = [];
+
+/** How findings interrupt (architecture section 5.2): medium and high pause the paste, low shows a badge, info shows nothing. */
+const pauses = (f: Finding) => f.severity === "high" || f.severity === "medium";
+const shown = (f: Finding) => f.severity !== "info";
+const view = (f: Finding): FindingView => ({ title: f.title, severity: f.severity, ruleId: f.ruleId });
 const FULL = document.readyState === "loading" && document.scripts.length === 0;
 
 const SAFER_STEPS = ["redact", "defang", "clean"] as const;
 
-function saferVersion(text: string, findings: readonly Finding[], options: { packs?: string[] }): { text: string; label: string } | null {
+function saferVersion(
+  text: string,
+  findings: readonly Finding[],
+  options: { packs?: string[] },
+  hiddenIn: string | null,
+): { text: string; label: string } | null {
   let current = text;
   let left: readonly Finding[] = findings;
   const done: string[] = [];
+  if (hiddenIn !== null) {
+    // Start from the plain text without what the HTML hides. The HTML itself is never put back.
+    current = withoutHidden(text, hiddenIn, { ...options, budgetMs: PAUSED_BUDGET_MS });
+    if (current !== text) left = scan({ text: current }, { ...options, budgetMs: PAUSED_BUDGET_MS }).findings;
+    done.push("hidden text left out");
+  }
   for (const kind of SAFER_STEPS) {
     if (!left.some((f) => f.remedies.includes(kind))) continue;
     const result = applyRemedy(current, left, kind, { ...options, budgetMs: PAUSED_BUDGET_MS });
@@ -84,11 +112,13 @@ function saferVersion(text: string, findings: readonly Finding[], options: { pac
     left = result.rescan.findings;
     done.push({ redact: "secrets redacted", defang: "commands defanged", clean: "hidden characters removed" }[kind]);
   }
-  if (current === text || done.length === 0) return null;
+  if (done.length === 0 || (current === text && hiddenIn === null)) return null;
   return { text: current, label: `Paste safer version (${done.join(", ")})` };
 }
 
-function note(result: ScanResult): string | null {
+function note(result: ScanResult, htmlResult: HtmlResult): string | null {
+  if (htmlResult.status === "skipped") return "The formatted version of this copy is too large to check for hidden text.";
+  if (htmlResult.status === "partial") return "The formatted version of this copy could not be fully checked for hidden text.";
   if (result.status === "skipped") return "This clip is too large to check, so none of it was checked.";
   if (result.status === "partial") {
     const { charsScanned, charsTotal } = result.coverage;
@@ -99,8 +129,8 @@ function note(result: ScanResult): string | null {
   return null;
 }
 
-/** Asks the background worker to set or clear the toolbar badge. Only these two words are ever sent. */
-function signal(kind: "paused-hidden" | "cleared"): void {
+/** Asks the background worker to set or clear the toolbar badge. Only these three words are ever sent. */
+function signal(kind: "paused-hidden" | "noticed" | "cleared"): void {
   try {
     void chrome.runtime.sendMessage({ kind }).catch(() => undefined);
   } catch {
@@ -130,7 +160,7 @@ function resolve(choice: Choice, fromPopup: boolean): boolean {
   p.warning?.close();
   if (p.hidden) signal("cleared");
   const act = () => {
-    if (choice === "anyway") finishPaste(p.target, p.text);
+    if (choice === "anyway") finishPaste(p.target, p.text, p.html);
     else if (choice === "safer" && p.safer) finishPaste(p.target, p.safer.text);
     else refocus(p.target);
   };
@@ -159,18 +189,20 @@ function watch(p: Pending): { stop(): void } {
   };
 }
 
-function pause(target: PasteTarget, text: string, result: ScanResult, options: { packs?: string[] }): void {
+function pause(target: PasteTarget, text: string, html: string, result: ScanResult, htmlResult: HtmlResult, options: { packs?: string[] }): void {
   // One decision at a time. A second paste while a visible warning is open is
   // dropped; if the earlier warning was hidden or removed by the page, the
   // new paste replaces it.
   if (pending && !pending.hidden && pending.warning?.visible()) return;
   if (pending) resolve("cancel", false);
 
+  const hiddenIn = htmlResult.findings.length > 0 ? html : null;
   const p: Pending = {
     target,
     text,
-    safer: saferVersion(text, result.findings, options),
-    findings: result.findings,
+    html: hiddenIn,
+    safer: saferVersion(text, result.findings, options, hiddenIn),
+    findings: [...htmlResult.findings, ...result.findings].filter(shown),
     warning: null,
     hidden: false,
     watcher: null,
@@ -178,7 +210,7 @@ function pause(target: PasteTarget, text: string, result: ScanResult, options: {
   pending = p;
   p.warning = showWarning({
     findings: p.findings,
-    note: note(result),
+    note: note(result, htmlResult),
     safer: p.safer?.label ?? null,
     onChoice: (choice) => {
       if (pending === p) resolve(choice, false);
@@ -192,8 +224,10 @@ function onPaste(event: ClipboardEvent): void {
   // themselves; the ones this script dispatches carry the user's choice.
   if (!event.isTrusted || ours.has(event)) return;
   const data = event.clipboardData;
-  const text = data ? data.getData("text/plain") : "";
-  if (text.length === 0) return;
+  const html = data ? data.getData("text/html") : "";
+  // A page can put HTML on the clipboard with no plain text beside it.
+  const text = (data ? data.getData("text/plain") : "") || (html === "" ? "" : visibleText(html));
+  if (text.length === 0 && html.length === 0) return;
   if (TEST_HOOKS && data) g.__cliptripwireTest?.types.push(Array.from(data.types));
   const options = packs === null ? {} : { packs };
   if (packs !== null && packs.length === 0) return; // every pack turned off in the options page
@@ -203,6 +237,8 @@ function onPaste(event: ClipboardEvent): void {
     event.stopImmediatePropagation();
   };
   const started = performance.now();
+  const target = capture(event);
+  const htmlInput = { text, html, intoPlainField: target.kind === "field" };
   let paused = false;
   let result: ScanResult;
   if (text.length > LARGE_CLIP) {
@@ -218,29 +254,44 @@ function onPaste(event: ClipboardEvent): void {
       result = scan({ text }, { ...options, budgetMs: PAUSED_BUDGET_MS });
     }
   }
+  // The formatted version: text hidden by its styles (decision D18).
+  const none: HtmlResult = { status: "complete", findings: [] };
+  let htmlResult = html === "" ? none : scanHtml(htmlInput, { ...options, budgetMs: paused ? PAUSED_BUDGET_MS : HANDLER_BUDGET_MS });
+  if (htmlResult.status === "partial" && !paused) {
+    stop();
+    paused = true;
+    htmlResult = scanHtml(htmlInput, { ...options, budgetMs: PAUSED_BUDGET_MS });
+  }
   if (TEST_HOOKS) g.__cliptripwireTest?.scans.push(performance.now() - started);
 
-  const clean = result.status === "complete" && result.findings.length === 0;
-  if (clean && !paused) return; // untouched: the browser pastes as normal
+  if (noticed.length > 0) {
+    noticed = [];
+    signal("cleared");
+  }
+  const findings = [...htmlResult.findings, ...result.findings];
+  // A paste that could not be fully checked always asks, whatever was found.
+  const interrupts = result.status !== "complete" || htmlResult.status !== "complete" || findings.some(pauses);
+  if (!interrupts) {
+    noticed = findings.filter(shown).map(view);
+    if (noticed.length > 0) signal("noticed");
+    if (paused) finishPaste(target, text, html || null);
+    return; // when not paused, untouched: the browser pastes as normal
+  }
 
   stop();
-  const target = capture(event);
-  if (clean) {
-    finishPaste(target, text, data ? data.getData("text/html") || null : null);
-    return;
-  }
-  pause(target, text, result, options);
+  pause(target, text, html, result, htmlResult, options);
 }
 
 function state(): PageState {
   const p = pending;
   return {
+    noticed,
     full: FULL,
     paused: p
       ? {
           hidden: p.hidden,
           summary: summary(p.findings.length),
-          findings: p.findings.map((f) => ({ title: f.title, severity: f.severity, ruleId: f.ruleId })),
+          findings: p.findings.map(view),
           safer: p.safer?.label ?? null,
         }
       : null,
@@ -256,7 +307,7 @@ if (!g.__cliptripwire) {
   if (TEST_HOOKS) g.__cliptripwireTest = { scans: [], inserted: [], types: [], scan };
   window.addEventListener("paste", onPaste, true);
   window.addEventListener("pagehide", () => {
-    if (pending?.hidden) signal("cleared");
+    if (pending?.hidden || noticed.length > 0) signal("cleared");
   });
   void chrome.storage.local.get(PACKS_KEY).then((stored) => applySettings(stored[PACKS_KEY]), () => undefined);
   chrome.storage.onChanged.addListener((changes, area) => {

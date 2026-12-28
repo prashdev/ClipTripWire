@@ -45,7 +45,11 @@ export interface Span {
 
 /** Non-sensitive evidence. Never quotes the clip. */
 export interface Fact {
-  kind: "high-entropy" | "unterminated-block" | "near-related-secret";
+  kind:
+    | "high-entropy"
+    | "unterminated-block"
+    | "near-related-secret"
+    | `hidden-by-${"display" | "visibility" | "opacity" | "font-size" | "position" | "clipped" | "colour" | "comment"}`;
 }
 
 /** What `redact` would put in place of the span. Contains no clip text. */

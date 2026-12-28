@@ -17,6 +17,7 @@
     "build:extension": "node tools/build/extension.ts",
     "icons:extension": "node tools/build/extension-icons.ts",
     "package:extension": "node tools/build/package-extension.ts",
+    "spike:html-copy": "node apps/extension/harness/html-copy.ts",
     "spike:extension": "node tools/build/extension.ts --test && node apps/extension/harness/run.ts"
   },
   "devDependencies": {

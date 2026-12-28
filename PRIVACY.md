@@ -16,7 +16,7 @@ If the software ever behaves differently from what is written here, that is a bu
 To check a clip, ClipTripwire has to read it. Depending on the component, that happens:
 
 - **Web playground:** only when you paste or type text into the page yourself.
-- **Chrome extension:** when you paste into a web page, or when you ask it to check the clipboard. Browsers do not let an extension watch the system clipboard in the background, and the extension will not try to work around that.
+- **Chrome extension:** when you paste into a web page on a site you turned it on for. It reads the plain text of that paste and, if there is one, its formatted (HTML) version, to find text the page you copied from kept out of sight. Both are held in memory for the check, and while a paste is paused. Browsers do not let an extension watch the system clipboard in the background, and the extension will not try to work around that.
 - **Windows tray app:** when the clipboard changes, using the standard Windows clipboard notification. It respects the formats other apps use to say "do not monitor this", such as `ExcludeClipboardContentFromMonitorProcessing`, which password managers set.
 
 ## Where it is processed
