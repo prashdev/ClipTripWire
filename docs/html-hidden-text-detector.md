@@ -25,9 +25,19 @@ When a paste carries `text/html`, the extension looks for text its inline styles
 ## Results
 
 - **Synthetic fixtures:** 35, all as expected: 17 to report, 16 to leave alone, 2 known false positives. These were written alongside the check, so they are not a measure of accuracy.
-- **Google Chrome 159, headless, with the extension:** 131 checks passed, 0 failed, including 9 new ones for this check and for severity.
+- **Google Chrome 159, headless, with the extension:** 138 checks passed, 0 failed, including 16 new ones for this check, severity and the hand-check page.
 - **Public pages, copied whole (2026-12-28):** 14 pages, among them Wikipedia, MDN, GitHub, BBC News, GOV.UK and W3C. **None was reported, high or low.** Eight contained hidden text, the longest piece 7 words. The cut-off is 8, so the margin is thin. Only counts were kept. It is a small sample of well-built sites, not a false-positive rate.
 - **Speed:** 14 to 40 ms for 64 KB of text (1 MB of HTML); 24 to 63 ms on the heaviest real pages, which can exceed the 50 ms target. 1 MB of hostile markup took at most 170 ms.
+
+## Check by hand in Chrome, about two minutes
+
+This replaces what is on your clipboard.
+
+1. Run `corepack pnpm build:extension` and load `dist/extension` unpacked in `chrome://extensions`. If it is already loaded from there, click its reload icon.
+2. Run `node apps/extension/harness/serve.ts` and open http://127.0.0.1:4176/hidden-html.html.
+3. Turn ClipTripwire on for the site and reload the page.
+4. For each of the seven samples: press **Copy**, then Ctrl+V. If the paste is paused, choose **Paste safer version**.
+5. The line under the box should end at "7 of 7 as expected". Samples 3 and 5 should also show a grey dot on the toolbar button.
 
 ## Known false positives
 

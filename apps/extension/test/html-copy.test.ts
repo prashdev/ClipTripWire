@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const HARNESS = join(import.meta.dirname, "..", "harness");
-const page = readFileSync(join(HARNESS, "pages", "html-copy.html"), "utf8");
+const page = ["html-copy.html", "hidden-html.html"].map((f) => readFileSync(join(HARNESS, "pages", f), "utf8")).join("\n");
 const runner = readFileSync(join(HARNESS, "html-copy.ts"), "utf8");
 const manifest = readFileSync(join(import.meta.dirname, "..", "manifest.json"), "utf8");
 

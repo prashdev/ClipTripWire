@@ -439,6 +439,27 @@ async function htmlScenarios(s: string): Promise<void> {
   await closeSession(pop);
 }
 
+/** The page for trying this by hand: presses its own buttons, so its instructions are known to hold. */
+async function handCheckPage(): Promise<void> {
+  const match = "http://granted.test/hidden-html.html*";
+  const s = await open(`${GRANTED}/hidden-html.html`);
+  const pop = await openPopup(match);
+  for (const sample of (await page(s, "__samples")) as { id: string; paused: boolean; dot: boolean }[]) {
+    await browser.send("Page.bringToFront", {}, s);
+    await page(s, `document.getElementById("copy-${sample.id}").scrollIntoView({ block: "center" })`);
+    await clickSelector(s, `#copy-${sample.id}`);
+    await pasteKey(s);
+    await sleep(200);
+    const paused = !!(await warning(s));
+    if (paused) await choose(s, "Paste safer version");
+    const said = String(await page(s, `document.getElementById("result-${sample.id}").textContent`));
+    const mark = await badge(pop, match);
+    record("hand-check page", sample.id, said.startsWith("As expected") && paused === sample.paused && mark === (sample.dot ? "·" : ""), `paused=${paused} badge="${mark}" page says "${said}"`);
+  }
+  await closeSession(pop);
+  await closeSession(s);
+}
+
 async function main(): Promise<void> {
   if (!existsSync(join(EXTENSION, "manifest.json"))) throw new Error("build the test extension first: node tools/build/extension.ts --test");
   await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
@@ -656,6 +677,8 @@ async function main(): Promise<void> {
     await reload(s);
 
     await htmlScenarios(s);
+    await handCheckPage();
+    await browser.send("Page.bringToFront", {}, s);
 
     // Options page: sites list, packs on and off, remove a site.
     const opts = await open(`chrome-extension://${extensionId}/options.html`);
