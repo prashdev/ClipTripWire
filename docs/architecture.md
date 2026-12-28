@@ -211,7 +211,20 @@ Spans are UTF-16 offsets because both JavaScript strings and Windows `CF_UNICODE
 
 When you copy from a web page, the clipboard often holds two versions: `text/plain` and `text/html`. A rich editor pastes the HTML one. Hidden content, such as a `display:none` span or white text, can exist in the HTML and not in the plain text.
 
-When a surface has the HTML version, it passes it in `html`. The engine extracts all text from it, including text that would be hidden when rendered, using a small tokeniser rather than a DOM. It then reports anything present in the HTML but missing from the plain text as a `hidden-text` finding. Spans for these findings point into the extracted HTML text and carry `label: "html-only"`.
+An earlier version of this section planned to report text present in the HTML and absent from the plain text. [Measurements in Chrome](html-hidden-text-spike.md) showed that this does not work:
+
+- **Copied by selection:** `display:none`, `visibility:hidden` and comments are not copied at all. Text hidden by colour, position, clipping, opacity or font size is in both versions.
+- **Written by the page** (a copy handler or "Copy" button): hidden text can be in the HTML only, but harmless pages also make the two versions differ.
+
+**Design:**
+
+1. A surface that has the HTML version passes it in `html`. The paste event provides it without `clipboardRead`.
+2. A small, size-limited tokeniser in the core, with no DOM, finds text hidden by its inline styles. Chrome writes each element's computed style there, so hiding done by a style sheet is visible too.
+3. The hidden text is scanned with the existing packs. High severity only if it trips a rule; low for a sentence or more that trips nothing; silent when short.
+4. A difference between the two versions is never a finding by itself. Nor are `href`, alt text, `aria-label` or Windows' `StartFragment` and `EndFragment` comments.
+5. Findings hold the technique and positions, never the text (section 3.4).
+
+> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Until it ships, the extension checks `text/plain` only, so text hidden in page-written HTML is not checked.
 
 ## 4. Rule-pack format
 
@@ -302,7 +315,7 @@ Built-in detectors, each implemented and tested in `packages/core/src/engine/bui
 | `bidi-controls` | Per line: bidirectional embedding, override and isolate controls where there is an override, a control left open or closed without an opener, or no right-to-left letter on the line. Reports first to last control, with the fact `unterminated-block` when one is left open | none |
 | `mixed-script` | Words or hostnames mixing scripts, such as Latin with Cyrillic | `scope`: `identifiers` or `hostnames` |
 | `url-lookalike` | Punycode hostnames and links whose visible text and target disagree | none |
-| `html-hidden-text` | Text present in `text/html` and absent from `text/plain` (section 3.5) | none |
+| `html-hidden-text` | Proposed (D18): text in `text/html` hidden by its inline styles, scanned with the other packs (section 3.5) | none |
 | `wallet-address` | Address-shaped strings for a fixed list of currencies, with checksum where one exists | `currencies`: subset of a fixed list |
 | `address-swap` | An address-shaped clip that differs from the previous clip of the same shape (desktop only) | `windowMs`: 1000–120000 |
 
@@ -737,3 +750,4 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | D15 | Two-factor authentication on GitHub and the Chrome Web Store; branch protection on `main` | Approved | 2026-12-19 | Account settings; the maintainer applies them |
 | D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
 | D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |
+| D18 | Read `text/html` from the paste event and detect text hidden by inline styles (section 3.5) | Approved | 2026-12-28 | Raised by the [hidden HTML spike](html-hidden-text-spike.md). No new permission. HTML is held in memory for the check only. Recommended: yes |

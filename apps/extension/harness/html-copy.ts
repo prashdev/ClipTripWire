@@ -39,6 +39,7 @@ interface Row {
   reasons: string[];
   htmlWordsNotInPlain: string[];
   plainWordsNotVisible: string[];
+  ok: boolean;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -134,6 +135,8 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ product, rows }, null, 2));
     return;
   }
+  const changed = rows.filter((r) => !r.ok).map((r) => `${r.id} (${r.how})`);
+  console.log(`As recorded in the spike: ${rows.length - changed.length} of ${rows.length}${changed.length ? `; different: ${changed.join(", ")}` : ""}.`);
   console.log(`Browser: ${product}. System clipboard changed during the run: ${before === clipboardChanges() ? "no" : "yes"}.`);
   for (const how of ["selection", "copy handler", "clipboard.write"]) {
     console.log(`\n### Copied by ${how}\n`);

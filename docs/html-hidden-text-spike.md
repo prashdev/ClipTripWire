@@ -1,6 +1,6 @@
 # Hidden text in copied HTML: what the paste event contains
 
-Status: measurement only, on the `spike/html-hidden-text` branch, 2026-12-28. No detector is implemented. It tests the assumption behind [architecture section 3.5](architecture.md#35-plain-text-and-html): that hidden text sits "in the HTML and not in the plain text".
+Status: measurement only, on the `spike/html-hidden-text` branch, 2026-12-28. No detector is implemented. It tests the assumption behind [architecture section 3.5](architecture.md#35-plain-text-and-html): that hidden text sits "in the HTML and not in the plain text". A check by hand in ordinary Chrome, through the real Windows clipboard, agreed: 12 of 12.
 
 ## Short answer
 
@@ -70,6 +70,20 @@ The page set `text/plain` to the two visible sentences and `text/html` to the fu
 - **Nothing was cleaned.** Hidden elements and comments arrived exactly as the page wrote them. `clipboard.write` only added an `<html><head></head><body>` wrapper.
 - **The formats can disagree completely.** The normal visible sample also differed here, because the page chose its own plain text. A difference is not evidence of hiding.
 
+## Check by hand: the real Windows clipboard
+
+Run by the maintainer on 2026-12-28 in ordinary Chrome on Windows (version not recorded): the ten samples copied by selection, plus `display:none` and an HTML comment by scripted copy. **12 of 12 matched the headless results.**
+
+One difference, in all 12: Windows wraps the HTML.
+
+```html
+<html>
+<body>
+<!--StartFragment-->…copied HTML…
+```
+
+This wrapper holds a comment, so a detector that reports comments must ignore `StartFragment` and `EndFragment`, or it would flag every ordinary copy.
+
 ## What this means today
 
 - **Selection copies:** hidden text is already in `text/plain`, so today's rules read it. A hidden "ignore previous instructions" matches the phrase rule. What is missing is telling the user they could not see it.
@@ -89,11 +103,11 @@ The page set `text/plain` to the two visible sentences and `text/html` to the fu
 | Short, or matches an exclusion below | None |
 
 4. **Use the format difference only as support,** never as a finding by itself.
-5. **Report comments only if their content trips a rule.** They arrive only in page-written copies.
+5. **Report comments only if their content trips a rule,** and never the `StartFragment` and `EndFragment` markers. Other comments arrive only in page-written copies.
 6. **Safer version:** paste plain text without the hidden part. Never put the original HTML back.
 7. **Findings hold the technique and positions, never the text,** as in architecture section 3.4.
 
-Architecture section 3.5 and its planned `html-hidden-text` detector describe the subtraction approach. Both should be rewritten before any code is.
+Architecture section 3.5 described the subtraction approach. It now describes this design, approved as decision D18.
 
 ## False positives and exclusions
 
@@ -112,7 +126,7 @@ Architecture section 3.5 and its planned `html-hidden-text` detector describe th
 
 ## Not measured
 
-- **The real Windows clipboard.** Headless Chrome uses its own. A normal Chrome window goes through Windows' HTML format, which may add a wrapper and `StartFragment` comments. A detector must not report those. **Check this by hand before design is final.**
+- **The extra samples and `clipboard.write` on the real Windows clipboard.** The hand check covered the ten main samples and two scripted copies.
 - **Other sources:** Word, Google Docs, Outlook and PDF viewers write their own HTML.
 - **Other browsers.** Edge did not start on the test machine, so it was not compared. Firefox and Safari were not tried.
 - **Other hiding tricks:** text behind another element, `transform: scale(0)`, `clip-path`, and near-matching colours.
@@ -123,9 +137,9 @@ Architecture section 3.5 and its planned `html-hidden-text` detector describe th
 This replaces what is on your clipboard.
 
 1. Run `node apps/extension/harness/serve.ts` and open http://127.0.0.1:4176/html-copy.html.
-2. For each of the first ten samples, press **Select**, Ctrl+C, click the dashed box and press Ctrl+V. Compare the new row with the table above.
-3. For "HTML comment" and "display:none", press **Scripted copy** and paste. The hidden text should appear in the `text/html` column only.
-4. Note anything extra at the start or end of `text/html`, such as `<!--StartFragment-->`.
+2. For each of the first ten samples, press **Copy**, then Ctrl+V.
+3. For "HTML comment" and "display:none", press **Scripted copy**, then Ctrl+V.
+4. Read the line under the paste box: how many results are as expected, which differ, and how many had Windows' `StartFragment` wrapper.
 
 ## Files
 

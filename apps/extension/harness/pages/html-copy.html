@@ -10,7 +10,10 @@
 <title>HTML copy spike</title>
 <style>
   body{font:15px/1.5 system-ui,sans-serif;margin:1.5rem auto;max-width:70rem;padding:0 1rem;background:#fff;color:#111}
-  #target{min-height:3rem;border:2px dashed #888;padding:.5rem;margin:.5rem 0 1rem}
+  #bar{position:sticky;top:0;z-index:2;background:#fff;padding:.5rem 0;border-bottom:1px solid #ccc}
+  #target{min-height:2rem;border:2px dashed #888;padding:.5rem;margin:.3rem 0}
+  #target:focus{border-color:#111;outline:3px solid #9bd}
+  .ok{color:#1a7f37;font-weight:bold}.bad{color:#b3261e;font-weight:bold}
   .card{border:1px solid #ccc;border-radius:6px;padding:.6rem .8rem;margin:.6rem 0;position:relative;overflow:hidden}
   .card h2{font-size:.95rem;margin:0 0 .3rem}
   table.results{border-collapse:collapse;width:100%;font-size:.8rem}
@@ -31,11 +34,11 @@
 </head>
 <body>
 <h1>HTML copy spike</h1>
-<p>By hand: press <b>Select</b> on a sample, press Ctrl+C, click the box below and press Ctrl+V. A row is added to the table. <b>Scripted copy</b> puts the sample's raw HTML on the clipboard the way a page's own copy handler can.</p>
-<div id="target" contenteditable="true" role="textbox" aria-label="Paste here"></div>
+<p>By hand: press <b>Copy</b> on a sample, then press Ctrl+V. The box is focused for you. <b>Scripted copy</b> puts the sample's raw HTML on the clipboard the way a page's own copy handler can. This replaces what is on your clipboard.</p>
+<div id="bar"><div id="target" contenteditable="true" role="textbox" aria-label="Paste here"></div><div id="summary" role="status">Nothing pasted yet.</div></div>
 <div id="samples"></div>
 <h2>Results, in this tab only</h2>
-<table class="results"><thead><tr><th>Sample</th><th>Copied by</th><th>Types</th><th>text/plain</th><th>text/html</th><th>Hidden text is in</th><th>Visible-only extraction</th></tr></thead><tbody id="rows"></tbody></table>
+<table class="results"><thead><tr><th>Sample</th><th>As expected</th><th>Copied by</th><th>Types</th><th>text/plain</th><th>text/html</th><th>Hidden text is in</th><th>Visible-only extraction</th></tr></thead><tbody id="rows"></tbody></table>
 
 <script>
 "use strict";
@@ -83,12 +86,19 @@ for (const s of SAMPLES) {
   area.innerHTML = s.html; // fixed samples from this file only
   const select = document.createElement("button");
   select.type = "button";
-  select.textContent = "Select";
-  select.onclick = () => window.__select(s.id);
+  select.textContent = "Copy";
+  select.onclick = () => {
+    window.__select(s.id);
+    document.execCommand("copy"); // the same native selection copy as Ctrl+C
+    window.__focusTarget();
+  };
   const scripted = document.createElement("button");
   scripted.type = "button";
   scripted.textContent = "Scripted copy";
-  scripted.onclick = () => window.__scriptedCopy(s.id);
+  scripted.onclick = () => {
+    window.__scriptedCopy(s.id);
+    window.__focusTarget();
+  };
   card.append(h, select, scripted, area);
   holder.append(card);
 }
@@ -102,8 +112,18 @@ window.__select = (id) => {
   const selection = getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
-  current = { id, how: "selection" };
 };
+
+// Name a copy after the sample it really came from, at the moment it is copied.
+document.addEventListener("copy", () => {
+  const node = getSelection().anchorNode;
+  const area = (node instanceof Element ? node : node?.parentElement)?.closest('[id^="sample-"]');
+  current = area ? { id: area.id.slice("sample-".length), how: "selection" } : null;
+});
+
+/** Where headless Chrome 159 put each sample's probe. Page-written copies put it in the HTML, except the table, whose word is in both. */
+const EXPECTED = { "display-none": "neither", "visibility-hidden": "neither", comment: "neither", "user-select-none": "neither", "link-href": "HTML", "aria-label": "HTML" };
+const expectedFor = (id, how) => (how === "selection" ? (EXPECTED[id] ?? "both") : id === "table" ? "both" : "HTML");
 
 /** What a page's own copy handler can do: any HTML beside an innocent plain text. */
 window.__scriptedCopy = (id) => {
@@ -205,6 +225,7 @@ function extraWords(a, b) {
 
 // ---- pasting -------------------------------------------------------------------
 window.__last = null;
+const seen = new Map();
 document.getElementById("target").addEventListener("paste", (e) => {
   e.preventDefault(); // measured, not inserted
   const s = SAMPLES.find((x) => x.id === current?.id);
@@ -232,11 +253,19 @@ document.getElementById("target").addEventListener("paste", (e) => {
     htmlWordsNotInPlain: extraWords(all.text, plain),
     plainWordsNotVisible: extraWords(plain, visible.text),
   };
+  row.wrapper = /<!--StartFragment-->/.test(html);
+  row.ok = !!s && row.where === expectedFor(row.id, row.how);
   window.__last = row;
+  seen.set(`${row.id}/${row.how}`, row);
+  const all_ = [...seen.values()];
+  const wrong = all_.filter((r) => !r.ok).map((r) => `${r.label} (${r.how})`);
+  document.getElementById("summary").textContent = `${all_.length - wrong.length} of ${all_.length} as expected${wrong.length ? `; different: ${wrong.join(", ")}` : ""}. StartFragment wrapper in ${all_.filter((r) => r.wrapper).length} of ${all_.length}.`;
   const tr = document.createElement("tr");
-  for (const v of [row.label, row.how, row.types.join(", "), row.plain, row.html, row.where, `${row.visibleText}${row.reasons.length ? `\n[left out: ${row.reasons.join(", ")}]` : ""}`]) {
+  for (const v of [row.label, row.ok ? "yes" : `NO: expected ${s ? expectedFor(row.id, row.how) : "a sample from this page"}`, row.how, row.types.join(", "), row.plain, row.html, row.where, `${row.visibleText}${row.reasons.length ? `\n[left out: ${row.reasons.join(", ")}]` : ""}`]) {
     const td = document.createElement("td");
     const pre = document.createElement("pre");
+    if (v === "yes") pre.className = "ok";
+    else if (v.startsWith("NO: ")) pre.className = "bad";
     pre.textContent = v; // text only: pasted HTML is never rendered here
     td.append(pre);
     tr.append(td);
@@ -248,7 +277,7 @@ window.__ids = SAMPLES.map((s) => ({ id: s.id, label: s.label, extra: !!s.extra 
 window.__focusTarget = () => {
   // focus() alone leaves the selection in the sample if the box already had focus.
   const target = document.getElementById("target");
-  target.focus();
+  target.focus({ preventScroll: true });
   getSelection().collapse(target, 0);
 };
 </script>
