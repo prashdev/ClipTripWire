@@ -1,6 +1,6 @@
 # Hidden text in copied HTML: the check
 
-Built on `feature/html-hidden-text` from the [measurements](html-hidden-text-spike.md) and decision D18. Not merged or released yet.
+Built on `feature/html-hidden-text` from the [measurements](html-hidden-text-spike.md) and decision D18. Not released yet: beta 0.1.0 does not have it.
 
 ## What it does
 
@@ -26,6 +26,7 @@ When a paste carries `text/html`, the extension looks for text its inline styles
 
 - **Synthetic fixtures:** 35, all as expected: 17 to report, 16 to leave alone, 2 known false positives. These were written alongside the check, so they are not a measure of accuracy.
 - **Google Chrome 159, headless, with the extension:** 138 checks passed, 0 failed, including 16 new ones for this check, severity and the hand-check page.
+- **By hand in ordinary Chrome on Windows (2026-12-29):** 7 of 7 samples on the hand-check page as expected, run by the maintainer.
 - **Public pages, copied whole (2026-12-28):** 14 pages, among them Wikipedia, MDN, GitHub, BBC News, GOV.UK and W3C. **None was reported, high or low.** Eight contained hidden text, the longest piece 7 words. The cut-off is 8, so the margin is thin. Only counts were kept. It is a small sample of well-built sites, not a false-positive rate.
 - **Speed:** 14 to 40 ms for 64 KB of text (1 MB of HTML); 24 to 63 ms on the heaviest real pages, which can exceed the 50 ms target. 1 MB of hostile markup took at most 170 ms.
 

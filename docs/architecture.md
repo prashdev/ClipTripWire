@@ -224,7 +224,7 @@ An earlier version of this section planned to report text present in the HTML an
 4. A difference between the two versions is never a finding by itself. Nor are `href`, alt text, `aria-label` or Windows' `StartFragment` and `EndFragment` comments.
 5. Findings hold the technique and positions, never the text (section 3.4).
 
-> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Built on `feature/html-hidden-text`; results and limits are in [html-hidden-text-detector.md](html-hidden-text-detector.md). The released beta 0.1.0 checks `text/plain` only.
+> **Decision D18 (approved 2026-12-28):** read `text/html` from the paste event and detect hidden text as described above. Built; results and limits are in [html-hidden-text-detector.md](html-hidden-text-detector.md). The released beta 0.1.0 checks `text/plain` only.
 
 ## 4. Rule-pack format
 
@@ -414,7 +414,7 @@ Rules for remedies:
 | low | Shown | Badge only, paste goes through | Tray icon change only |
 | info | Shown | Not shown | Not shown |
 
-In the extension, a paste that could not be fully checked is always paused, whatever was found. A paused paste also lists its low findings. The released beta 0.1.0 paused for every severity; this was corrected on `feature/html-hidden-text`.
+In the extension, a paste that could not be fully checked is always paused, whatever was found. A paused paste also lists its low findings. The released beta 0.1.0 paused for every severity; this has since been corrected.
 
 ## 6. Data flow
 
