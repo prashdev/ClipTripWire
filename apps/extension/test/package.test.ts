@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildExtension, checkManifest } from "../../../tools/build/extension.ts";
-import { packageExtension, type ExtensionPackage } from "../../../tools/build/package-extension.ts";
+import { packageExtension, releaseName, type ExtensionPackage } from "../../../tools/build/package-extension.ts";
 import { unzip, zip } from "../../../tools/build/zip.ts";
 
 let dir = "";
@@ -24,8 +24,10 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("extension release package", () => {
   it("is named for the manifest's version", () => {
-    assert.equal(first.zipName, `cliptripwire-extension-${first.version}.zip`);
-    assert.match(first.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(first.zipName, `cliptripwire-extension-${first.release}.zip`);
+    assert.equal(first.release, releaseName(first.version));
+    assert.equal(releaseName("0.1.0.2"), "0.1.0-beta.2");
+    for (const bad of ["0.1.0", "0.1.0.0", "0.1.0-beta.2"]) assert.throws(() => releaseName(bad));
   });
 
   it("is reproducible: two builds give the same bytes", () => {

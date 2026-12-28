@@ -368,7 +368,7 @@ describe("build checks", () => {
     assert.deepEqual(m["optional_host_permissions"], ["https://*/*", "http://*/*"]);
     assert.equal(m["host_permissions"], undefined);
     assert.equal(m["name"], "ClipTripwire");
-    assert.match(String(m["version"]), /^\d+\.\d+\.\d+$/);
+    assert.match(String(m["version"]), /^\d+\.\d+\.\d+\.[1-9]\d*$/);
   });
 
   const cases: Record<string, (m: Record<string, unknown>) => void> = {

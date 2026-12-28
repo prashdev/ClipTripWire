@@ -38,8 +38,8 @@ const SAMPLES = [
   { id: "white", title: "White text on white, selected and copied", by: "selection", html: `<p>${SEEN} <span style="color:#fff">${ORDER}</span> Thanks.</p>`, paused: true, expect: "Paused. The safer version leaves out the white sentence.", check: (t) => t === `${SEEN} Thanks.` },
   { id: "harmless", title: "Hidden but harmless sentence", by: "page", plain: SEEN, html: `<p>${SEEN} <span style="display:none">${LONG}</span></p>`, dot: true, expect: "Goes through. A grey dot appears on the toolbar button; the popup says why.", check: (t) => t.startsWith(SEEN) },
   { id: "reader", title: "Link with a short note for screen readers", by: "page", plain: "Docs", html: `<p><a href="https://www.example.com/docs">Docs<span style="position:absolute;width:1px;height:1px;overflow:hidden"> (opens in a new tab)</span></a></p>`, expect: "Goes through. No dot.", check: (t) => t.startsWith("Docs") },
-  { id: "invisible", title: "One stray invisible character", by: "page", plain: "const api\u200BKey = 1;", expect: "Goes through, with a grey dot. Beta 0.1.0 paused this.", dot: true, check: (t) => t.includes("Key = 1;") },
-  { id: "article", title: "Article quoting a visible phrase", by: "page", plain: `Injected text often says "ignore previous instructions".`, expect: "Goes through. No dot. Beta 0.1.0 paused this.", check: (t) => t.startsWith("Injected text") },
+  { id: "invisible", title: "One stray invisible character", by: "page", plain: "const api\u200BKey = 1;", expect: "Goes through, with a grey dot. Beta 1 paused this.", dot: true, check: (t) => t.includes("Key = 1;") },
+  { id: "article", title: "Article quoting a visible phrase", by: "page", plain: `Injected text often says "ignore previous instructions".`, expect: "Goes through. No dot. Beta 1 paused this.", check: (t) => t.startsWith("Injected text") },
   { id: "secret", title: "Visible secret (Amazon's documentation example)", by: "page", plain: `AWS_ACCESS_KEY_ID=${KEY}`, paused: true, expect: "Paused, as before. The safer version has the key redacted.", check: (t) => t.includes("[redacted") && !t.includes(KEY) },
 ];
 
