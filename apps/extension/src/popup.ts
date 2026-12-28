@@ -14,7 +14,7 @@
 // chrome.scripting, in the extension's isolated world.
 
 import { SITES_KEY, scriptFor, scriptId, storedSites } from "./sites.ts";
-import type { PageState } from "./content.ts";
+import type { FindingView, PageState } from "./content.ts";
 import type { Choice } from "./warning.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -23,6 +23,7 @@ const ui = {
   state: $("state"),
   paused: $("paused"),
   noticed: $("noticed"),
+  noticedFindings: $<HTMLUListElement>("noticed-findings"),
   pausedWhy: $("paused-why"),
   pausedFindings: $<HTMLUListElement>("paused-findings"),
   chooseCancel: $<HTMLButtonElement>("choose-cancel"),
@@ -66,23 +67,29 @@ function show(...buttons: HTMLButtonElement[]): void {
   for (const b of [ui.reload, ui.enable, ui.once, ui.disable]) b.hidden = !buttons.includes(b);
 }
 
+function listFindings(list: HTMLUListElement, findings: readonly FindingView[]): void {
+  list.replaceChildren();
+  for (const f of findings) {
+    const item = document.createElement("li");
+    item.append(document.createTextNode(`${f.severity}: ${f.title}`));
+    const code = document.createElement("code");
+    code.textContent = f.ruleId;
+    item.append(code);
+    list.append(item);
+  }
+}
+
 function drawPaused(state: PageState | null): void {
-  ui.noticed.hidden = !state?.noticed;
+  const minor = state?.noticed ?? [];
+  ui.noticed.hidden = minor.length === 0;
+  listFindings(ui.noticedFindings, minor);
   const p = state?.paused;
   ui.paused.hidden = !p;
   if (!p) return;
   ui.pausedWhy.textContent = p.hidden
     ? `${p.summary} The page hid ClipTripwire's warning, so the choice is here instead.`
     : `${p.summary} The warning is open on the page; you can also choose here.`;
-  ui.pausedFindings.replaceChildren();
-  for (const f of p.findings) {
-    const item = document.createElement("li");
-    item.append(document.createTextNode(`${f.severity}: ${f.title}`));
-    const code = document.createElement("code");
-    code.textContent = f.ruleId;
-    item.append(code);
-    ui.pausedFindings.append(item);
-  }
+  listFindings(ui.pausedFindings, p.findings);
   ui.chooseSafer.hidden = !p.safer;
   if (p.safer) ui.chooseSafer.textContent = p.safer;
 }

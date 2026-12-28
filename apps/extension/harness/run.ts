@@ -406,8 +406,21 @@ async function htmlScenarios(s: string): Promise<void> {
   w = await warning(s);
   const pop = await openPopup(PAGE_MATCH);
   const mark = await badge(pop, PAGE_MATCH);
-  const told = await page(pop, `!document.getElementById("noticed").hidden`);
+  const told = await page(pop, `!document.getElementById("noticed").hidden && document.getElementById("noticed-findings").textContent.includes("Text hidden from view")`);
   record("hidden HTML: harmless sentence", "low: badge only", !w && (await value("ce")).includes(seen) && mark === "·" && told === true, `paused=${!!w} pasted=${(await value("ce")).includes(seen)} badge="${mark}" popup explains=${told}`);
+
+  // Ordinary low and info findings do not interrupt either (architecture section 5.2).
+  await paste(s, "ta", "const api\u200BKey = 1;");
+  w = await warning(s);
+  await browser.send("Page.bringToFront", {}, pop);
+  const lowMark = await badge(pop, PAGE_MATCH);
+  record("severity: low finding", "stray invisible character", !w && (await value("ta")) === "const api\u200BKey = 1;" && lowMark === "·", `paused=${!!w} badge="${lowMark}"`);
+  await browser.send("Page.bringToFront", {}, s);
+  await page(s, "__reset()");
+  const article = 'Injected text often says "ignore previous instructions".';
+  await paste(s, "ta", article);
+  w = await warning(s);
+  record("severity: info finding", "article quoting a phrase", !w && (await value("ta")) === article && (await badge(pop, PAGE_MATCH)) === "", `paused=${!!w} badge cleared=${(await badge(pop, PAGE_MATCH)) === ""}`);
 
   await pageCopy(`<p>${seen} <a href="https://www.example.com/">Docs<span style="position:absolute;width:1px;height:1px;overflow:hidden"> (opens in a new tab)</span></a></p>`);
   await pasteInto("ce");

@@ -18,13 +18,14 @@ When a paste carries `text/html`, the extension looks for text its inline styles
 - **Plain text fields** receive `text/plain` only, so HTML-only text is ignored there.
 - **Paste safer version** inserts plain text without the hidden part, never HTML. **Paste anyway** offers the original.
 - **HTML with no plain text beside it** used to pass unchecked. Its visible text is now scanned too.
+- **Same rule for every check:** low findings from any pack now let the paste through with a grey dot, and info findings show nothing (architecture section 5.2). Beta 0.1.0 paused for all of them.
 - **Setting:** part of the Hidden text pack, so turning that pack off turns this off.
 - **Rule ID:** `hidden-text.concealed-html`. It is not one of the 34 pack rules, because it reads HTML rather than text; the playground receives plain text and does not run it.
 
 ## Results
 
 - **Synthetic fixtures:** 35, all as expected: 17 to report, 16 to leave alone, 2 known false positives. These were written alongside the check, so they are not a measure of accuracy.
-- **Google Chrome 159, headless, with the extension:** 129 checks passed, 0 failed, including 7 new ones for this check.
+- **Google Chrome 159, headless, with the extension:** 131 checks passed, 0 failed, including 9 new ones for this check and for severity.
 - **Public pages, copied whole (2026-12-28):** 14 pages, among them Wikipedia, MDN, GitHub, BBC News, GOV.UK and W3C. **None was reported, high or low.** Eight contained hidden text, the longest piece 7 words. The cut-off is 8, so the margin is thin. Only counts were kept. It is a small sample of well-built sites, not a false-positive rate.
 - **Speed:** 14 to 40 ms for 64 KB of text (1 MB of HTML); 24 to 63 ms on the heaviest real pages, which can exceed the 50 ms target. 1 MB of hostile markup took at most 170 ms.
 

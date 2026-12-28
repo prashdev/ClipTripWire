@@ -34,16 +34,23 @@ const PAUSED_BUDGET_MS = 2000;
  */
 export const LARGE_CLIP = 64 * 1024;
 
+/** What may be shown about a finding: never the text. */
+export interface FindingView {
+  title: string;
+  severity: string;
+  ruleId: string;
+}
+
 export interface PausedView {
   hidden: boolean;
   summary: string;
-  findings: { title: string; severity: string; ruleId: string }[];
+  findings: FindingView[];
   safer: string | null;
 }
 
 export interface PageState {
-  /** The last paste went through but held text the page kept out of sight (a low finding). */
-  noticed: boolean;
+  /** Low findings in the last paste, which went through. */
+  noticed: FindingView[];
   /** True when this script started before any page script, at document_start. */
   full: boolean;
   paused: PausedView | null;
@@ -73,7 +80,12 @@ const ours = new WeakSet<Event>();
 /** Packs to run. Null until settings load: then every bundled pack runs. */
 let packs: string[] | null = null;
 let pending: Pending | null = null;
-let noticed = false;
+let noticed: FindingView[] = [];
+
+/** How findings interrupt (architecture section 5.2): medium and high pause the paste, low shows a badge, info shows nothing. */
+const pauses = (f: Finding) => f.severity === "high" || f.severity === "medium";
+const shown = (f: Finding) => f.severity !== "info";
+const view = (f: Finding): FindingView => ({ title: f.title, severity: f.severity, ruleId: f.ruleId });
 const FULL = document.readyState === "loading" && document.scripts.length === 0;
 
 const SAFER_STEPS = ["redact", "defang", "clean"] as const;
@@ -190,7 +202,7 @@ function pause(target: PasteTarget, text: string, html: string, result: ScanResu
     text,
     html: hiddenIn,
     safer: saferVersion(text, result.findings, options, hiddenIn),
-    findings: [...htmlResult.findings, ...result.findings],
+    findings: [...htmlResult.findings, ...result.findings].filter(shown),
     warning: null,
     hidden: false,
     watcher: null,
@@ -252,18 +264,16 @@ function onPaste(event: ClipboardEvent): void {
   }
   if (TEST_HOOKS) g.__cliptripwireTest?.scans.push(performance.now() - started);
 
-  if (noticed) {
-    noticed = false;
+  if (noticed.length > 0) {
+    noticed = [];
     signal("cleared");
   }
-  // A low finding here never interrupts (architecture section 5.2): the paste goes through and the toolbar shows a dot.
-  const low = htmlResult.findings.length > 0 && htmlResult.findings.every((f) => f.severity === "low");
-  const interrupts = result.status !== "complete" || result.findings.length > 0 || htmlResult.status !== "complete" || (htmlResult.findings.length > 0 && !low);
+  const findings = [...htmlResult.findings, ...result.findings];
+  // A paste that could not be fully checked always asks, whatever was found.
+  const interrupts = result.status !== "complete" || htmlResult.status !== "complete" || findings.some(pauses);
   if (!interrupts) {
-    if (low) {
-      noticed = true;
-      signal("noticed");
-    }
+    noticed = findings.filter(shown).map(view);
+    if (noticed.length > 0) signal("noticed");
     if (paused) finishPaste(target, text, html || null);
     return; // when not paused, untouched: the browser pastes as normal
   }
@@ -281,7 +291,7 @@ function state(): PageState {
       ? {
           hidden: p.hidden,
           summary: summary(p.findings.length),
-          findings: p.findings.map((f) => ({ title: f.title, severity: f.severity, ruleId: f.ruleId })),
+          findings: p.findings.map(view),
           safer: p.safer?.label ?? null,
         }
       : null,
@@ -297,7 +307,7 @@ if (!g.__cliptripwire) {
   if (TEST_HOOKS) g.__cliptripwireTest = { scans: [], inserted: [], types: [], scan };
   window.addEventListener("paste", onPaste, true);
   window.addEventListener("pagehide", () => {
-    if (pending?.hidden || noticed) signal("cleared");
+    if (pending?.hidden || noticed.length > 0) signal("cleared");
   });
   void chrome.storage.local.get(PACKS_KEY).then((stored) => applySettings(stored[PACKS_KEY]), () => undefined);
   chrome.storage.onChanged.addListener((changes, area) => {

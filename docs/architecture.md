@@ -414,6 +414,8 @@ Rules for remedies:
 | low | Shown | Badge only, paste goes through | Tray icon change only |
 | info | Shown | Not shown | Not shown |
 
+In the extension, a paste that could not be fully checked is always paused, whatever was found. A paused paste also lists its low findings. The released beta 0.1.0 paused for every severity; this was corrected on `feature/html-hidden-text`.
+
 ## 6. Data flow
 
 ### 6.1 Diagram
