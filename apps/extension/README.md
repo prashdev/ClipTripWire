@@ -1,16 +1,16 @@
 # ClipTripwire for Chrome (beta)
 
-ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. You choose: cancel, paste anyway, or paste a safer version.
+ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. You choose: cancel, paste anyway, or paste a safer version. A minor finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why.
 
 This is a beta. It is not in the Chrome Web Store, so you install it by hand from a [GitHub release](https://github.com/prashdev/ClipTripWire/releases), and it does not update itself. It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
 
 ## Install
 
-1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0.zip` and `cliptripwire-extension-0.1.0.zip.sha256`.
+1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.2.zip` and `cliptripwire-extension-0.1.0-beta.2.zip.sha256`.
 2. Check the download is intact (optional, recommended). In the folder you downloaded to:
-   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
-   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0.zip.sha256`
-   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0.zip.sha256`
+   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.2.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
+   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.2.zip.sha256`
+   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.2.zip.sha256`
 
    If they do not match, delete the zip and do not install it.
 3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
@@ -28,6 +28,8 @@ The beta does not update itself. When a new release comes out:
 2. Delete the old files from your ClipTripwire folder, then unzip the new ones into the **same folder**.
 3. In `chrome://extensions`, click the reload icon on the ClipTripwire card.
 4. Reload pages where you use it.
+
+Chrome shows beta 2 of 0.1.0 as version `0.1.0.2`, because it allows only digits and dots.
 
 Keeping the same folder keeps your sites and settings. Chrome identifies a hand-installed extension by its folder, so loading it from a different folder installs it again as a new extension, without your sites and settings.
 
@@ -51,6 +53,8 @@ Nothing you paste leaves your device, it makes no network requests, and its sett
 - **Pages already open:** after you turn a site on, reload pages that were already open. Until then, the page's own scripts could see a paste first; ClipTripwire says so and offers **Reload page**.
 - **What it can't see:** drag and drop, sites you have not turned on, and editors that read the clipboard themselves instead of receiving a paste.
 - **Large clips:** a clean clip over 64 KB is checked in full and then put back by ClipTripwire; in a page without its own paste handling it arrives as plain text, without formatting.
+
+- **Hidden text in formatted copies:** found in styles written on the text itself and in comments. Copies from Word, Google Docs and Outlook have not been tested.
 
 ## Report a problem
 

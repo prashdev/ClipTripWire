@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { rulePacks } from "../../../../packages/core/src/index.ts";
 import { ROOT, readText } from "./helpers.ts";
 import { checkCsp, checkHtml, checkSource } from "../../../../tools/checks/playground.ts";
+import { releaseName } from "../../../../tools/build/package-extension.ts";
 
 const PAGES = {
   landing: readText("ClipTripWire/index.html"),
@@ -82,7 +83,7 @@ describe("live and planned claims", () => {
 
   it("the extension is presented as a beta that is not yet in the Chrome Web Store, checked by hand", () => {
     const section = /<section[^>]*id="extension"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
-    assert.match(section, /Beta 0\.1\.0/);
+    assert.match(section, /Version 0\.1\.0 beta 2/);
     assert.match(section, /not the Chrome Web Store/);
     assert.match(section, /Load unpacked/);
     assert.match(section, /Monaco/);
@@ -93,11 +94,12 @@ describe("live and planned claims", () => {
 
   it("every Get the beta link points at the release for the manifest's version", () => {
     const version = (JSON.parse(readText("apps/extension/manifest.json")) as { version: string }).version;
-    const release = `https://github.com/prashdev/ClipTripWire/releases/tag/v${version}-beta.1`;
+    const name = releaseName(version);
+    const release = `https://github.com/prashdev/ClipTripWire/releases/tag/v${name}`;
     const links = [...PAGES.landing.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>(Get the (?:extension )?beta)<\/a>/g)];
     assert.ok(links.length >= 2, "the hero and the extension section both have a beta link");
     for (const m of links) assert.equal(m[1], release, `${m[2]} points elsewhere`);
-    assert.ok(readText(`docs/releases/v${version}-beta.1.md`).includes(`cliptripwire-extension-${version}.zip`), "release notes name the zip");
+    assert.ok(readText(`docs/releases/v${name}.md`).includes(`cliptripwire-extension-${name}.zip`), "release notes name the zip");
   });
 
   it("the landing page states the five privacy rules", () => {

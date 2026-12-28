@@ -74,7 +74,7 @@ export function checkManifest(manifest: Record<string, unknown>, test: boolean):
   const icons = manifest["icons"] as Record<string, string> | undefined;
   for (const size of ICON_SIZES) if (icons?.[String(size)] !== `icons/icon-${size}.png`) issues.push(`icons must include ${size}`);
   if (typeof manifest["description"] !== "string" || manifest["description"].length > 132) issues.push("description must be at most 132 characters");
-  if (!/^\d+\.\d+\.\d+$/.test(String(manifest["version"]))) issues.push("version must be major.minor.patch");
+  if (!/^\d+\.\d+\.\d+\.[1-9]\d*$/.test(String(manifest["version"]))) issues.push("version must be major.minor.patch.beta");
   return issues;
 }
 

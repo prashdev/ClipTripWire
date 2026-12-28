@@ -1,6 +1,6 @@
 # Hidden text in copied HTML: the check
 
-Built on `feature/html-hidden-text` from the [measurements](html-hidden-text-spike.md) and decision D18. Not released yet: beta 0.1.0 does not have it.
+Built on `feature/html-hidden-text` from the [measurements](html-hidden-text-spike.md) and decision D18. Released in 0.1.0 beta 2; beta 1 does not have it.
 
 ## What it does
 
@@ -18,7 +18,7 @@ When a paste carries `text/html`, the extension looks for text its inline styles
 - **Plain text fields** receive `text/plain` only, so HTML-only text is ignored there.
 - **Paste safer version** inserts plain text without the hidden part, never HTML. **Paste anyway** offers the original.
 - **HTML with no plain text beside it** used to pass unchecked. Its visible text is now scanned too.
-- **Same rule for every check:** low findings from any pack now let the paste through with a grey dot, and info findings show nothing (architecture section 5.2). Beta 0.1.0 paused for all of them.
+- **Same rule for every check:** low findings from any pack now let the paste through with a grey dot, and info findings show nothing (architecture section 5.2). Beta 1 paused for all of them.
 - **Setting:** part of the Hidden text pack, so turning that pack off turns this off.
 - **Rule ID:** `hidden-text.concealed-html`. It is not one of the 34 pack rules, because it reads HTML rather than text; the playground receives plain text and does not run it.
 
