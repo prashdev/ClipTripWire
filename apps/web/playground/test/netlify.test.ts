@@ -28,6 +28,16 @@ describe("netlify.toml", () => {
     assert.match(policy, /frame-ancestors 'none'/);
     assert.match(policy, /connect-src 'none'/);
   });
+
+  it("never serves the playground itself, because Netlify adds a script to its pages", () => {
+    const rules = toml.split("[[redirects]]").slice(1).map((r) => r.split(/^\[/m)[0] ?? "");
+    assert.equal(rules.length, 1);
+    const rule = rules[0] ?? "";
+    assert.match(rule, /^\s*from = "\/play\/\*"$/m);
+    assert.match(rule, /^\s*to = "https:\/\/prashdev\.github\.io\/ClipTripWire\/play\/"$/m);
+    assert.match(rule, /^\s*status = 302$/m);
+    assert.match(rule, /^\s*force = true$/m, "without force, Netlify serves the built files instead");
+  });
 });
 
 describe("site build", () => {

@@ -1,7 +1,8 @@
-# Netlify build for the ClipTripwire website: the landing page at / and the
-# web playground at /play/, the same content the GitHub Pages workflow
-# publishes. Like that workflow, it type-checks and runs the tests first and
-# publishes nothing if any step fails.
+# Netlify build for the ClipTripwire website: the landing page at /, the same
+# one the GitHub Pages workflow publishes. The playground at /play/ is built
+# too, but visitors are sent to the GitHub Pages copy (see below). Like that
+# workflow, this type-checks and runs the tests first and publishes nothing if
+# any step fails.
 
 [build]
   command = "corepack pnpm install --frozen-lockfile && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build:site"
@@ -10,6 +11,16 @@
 [build.environment]
   NODE_VERSION = "24"
   COREPACK_ENABLE_DOWNLOAD_PROMPT = "0"
+
+# Netlify adds its own script to every page it serves, for its badge. The
+# playground handles pasted text, so no script from outside this repository
+# may run there: send visitors to the GitHub Pages copy, which has none added.
+# force: the files exist here, and Netlify would otherwise serve them.
+[[redirects]]
+  from = "/play/*"
+  to = "https://prashdev.github.io/ClipTripWire/play/"
+  status = 302
+  force = true
 
 # The pages already carry this policy in a <meta> element. Sending it as a
 # header as well also covers what a <meta> element cannot: the playground's
