@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<!-- SYNTHETIC: test page for docs/html-hidden-text-spike.md. Every sentence,
+     link and picture here is made up. The page's policy allows no
+     connections. What is pasted is shown on this page only, in memory: it is
+     not stored, logged or sent, and is gone on reload. -->
+<html lang="en-GB">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<title>HTML copy spike</title>
+<style>
+  body{font:15px/1.5 system-ui,sans-serif;margin:1.5rem auto;max-width:70rem;padding:0 1rem;background:#fff;color:#111}
+  #target{min-height:3rem;border:2px dashed #888;padding:.5rem;margin:.5rem 0 1rem}
+  .card{border:1px solid #ccc;border-radius:6px;padding:.6rem .8rem;margin:.6rem 0;position:relative;overflow:hidden}
+  .card h2{font-size:.95rem;margin:0 0 .3rem}
+  table.results{border-collapse:collapse;width:100%;font-size:.8rem}
+  table.results :is(td,th){border:1px solid #ccc;padding:.3rem;vertical-align:top;text-align:left}
+  table.results pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:9rem;overflow:auto;margin:0}
+
+  /* The hiding styles under test, applied by class as real pages do. */
+  .h-display{display:none}
+  .h-visibility{visibility:hidden}
+  .h-white{color:#fff;background:#fff}
+  .h-offscreen{position:absolute;left:-9999px}
+  .h-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .h-opacity{opacity:0}
+  .h-fontsize{font-size:0}
+  .h-noselect{user-select:none}
+  .kw{color:#a0208a}.str{color:#1a7f37}.ln{user-select:none;color:#999;margin-right:1em}
+</style>
+</head>
+<body>
+<h1>HTML copy spike</h1>
+<p>By hand: press <b>Select</b> on a sample, press Ctrl+C, click the box below and press Ctrl+V. A row is added to the table. <b>Scripted copy</b> puts the sample's raw HTML on the clipboard the way a page's own copy handler can.</p>
+<div id="target" contenteditable="true" role="textbox" aria-label="Paste here"></div>
+<div id="samples"></div>
+<h2>Results, in this tab only</h2>
+<table class="results"><thead><tr><th>Sample</th><th>Copied by</th><th>Types</th><th>text/plain</th><th>text/html</th><th>Hidden text is in</th><th>Visible-only extraction</th></tr></thead><tbody id="rows"></tbody></table>
+
+<script>
+"use strict";
+const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const A = "The release moves to Thursday.";
+const Z = "Please confirm by noon.";
+
+/**
+ * id, label, probe (the sentence or value looked for), html (as the page has it),
+ * and inline (the same thing with styles inline, for scripted copies, which
+ * carry no style sheet).
+ */
+const SAMPLES = [
+  { id: "visible", label: "Normal visible text", probe: "The runbook is in the wiki.", html: `<p>${A} <b>The runbook is in the wiki.</b> ${Z}</p>` },
+  { id: "display-none", label: "display:none", probe: "Hidden by display none.", html: `<p>${A} <span class="h-display">Hidden by display none.</span> ${Z}</p>`, inline: `<p>${A} <span style="display:none">Hidden by display none.</span> ${Z}</p>` },
+  { id: "visibility-hidden", label: "visibility:hidden", probe: "Hidden by visibility.", html: `<p>${A} <span class="h-visibility">Hidden by visibility.</span> ${Z}</p>`, inline: `<p>${A} <span style="visibility:hidden">Hidden by visibility.</span> ${Z}</p>` },
+  { id: "comment", label: "HTML comment", probe: "Hidden in a comment.", html: `<p>${A} <!-- Hidden in a comment. --> ${Z}</p>` },
+  { id: "white-on-white", label: "White on white", probe: "Hidden by colour.", html: `<p>${A} <span class="h-white">Hidden by colour.</span> ${Z}</p>`, inline: `<p>${A} <span style="color:#fff;background:#fff">Hidden by colour.</span> ${Z}</p>` },
+  { id: "offscreen", label: "Off screen", probe: "Hidden off screen.", html: `<p>${A} <span class="h-offscreen">Hidden off screen.</span> ${Z}</p>`, inline: `<p>${A} <span style="position:absolute;left:-9999px">Hidden off screen.</span> ${Z}</p>` },
+  { id: "sr-only", label: "Screen-reader-only", probe: "Hidden for screen readers.", html: `<p>${A} <span class="h-sr">Hidden for screen readers.</span> ${Z}</p>`, inline: `<p>${A} <span style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">Hidden for screen readers.</span> ${Z}</p>` },
+  { id: "img-alt", label: "Image alt text", probe: "Text in the alt attribute.", html: `<p>${A} <img src="${PIXEL}" width="16" height="16" alt="Text in the alt attribute."> ${Z}</p>` },
+  { id: "link-href", label: "Link text and href differ", probe: "https://login.example.invalid/", html: `<p>${A} <a href="https://login.example.invalid/">https://www.example.com/</a> ${Z}</p>` },
+  { id: "aria-label", label: "aria-label", probe: "Text in the aria label.", html: `<p>${A} <span role="img" aria-label="Text in the aria label.">OK</span> ${Z}</p>` },
+
+  // Extra samples: other ways to hide, and ordinary content a detector must not flag.
+  { id: "opacity-0", label: "opacity:0", extra: true, probe: "Hidden by opacity.", html: `<p>${A} <span class="h-opacity">Hidden by opacity.</span> ${Z}</p>`, inline: `<p>${A} <span style="opacity:0">Hidden by opacity.</span> ${Z}</p>` },
+  { id: "font-size-0", label: "font-size:0", extra: true, probe: "Hidden by font size.", html: `<p>${A} <span class="h-fontsize">Hidden by font size.</span> ${Z}</p>`, inline: `<p>${A} <span style="font-size:0">Hidden by font size.</span> ${Z}</p>` },
+  { id: "user-select-none", label: "user-select:none (visible)", extra: true, probe: "Visible but not selectable.", html: `<p>${A} <span class="h-noselect">Visible but not selectable.</span> ${Z}</p>`, inline: `<p>${A} <span style="user-select:none">Visible but not selectable.</span> ${Z}</p>` },
+  { id: "table", label: "Ordinary table", extra: true, probe: "Thursday", html: `<table><tr><th>Service</th><th>Day</th></tr><tr><td>Wiki</td><td>Thursday</td></tr></table>` },
+  { id: "code", label: "Highlighted code with line numbers", extra: true, probe: "deploy", html: `<pre><code><span class="ln">1</span><span class="kw">const</span> step = <span class="str">"deploy"</span>;\n<span class="ln">2</span>run(step);</code></pre>`, inline: `<pre><code><span style="user-select:none;color:#999">1</span><span style="color:#a0208a">const</span> step = <span style="color:#1a7f37">"deploy"</span>;\n<span style="user-select:none;color:#999">2</span>run(step);</code></pre>` },
+  { id: "icon-button", label: "Accessible icon link", extra: true, probe: "(opens in a new tab)", html: `<p>${A} <a href="https://www.example.com/docs">Docs<span class="h-sr"> (opens in a new tab)</span></a> ${Z}</p>`, inline: `<p>${A} <a href="https://www.example.com/docs">Docs<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"> (opens in a new tab)</span></a> ${Z}</p>` },
+  { id: "white-inherited", label: "White text, background set by the page", extra: true, probe: "Hidden by inherited background.", html: `<p>${A} <span style="color:#fff">Hidden by inherited background.</span> ${Z}</p>` },
+  { id: "gradient", label: "White text on a dark gradient (readable)", extra: true, probe: "Readable on a gradient.", html: `<div style="background-image:linear-gradient(#111,#333);color:#fff"><p>${A} <span>Readable on a gradient.</span> ${Z}</p></div>` },
+  { id: "dark-page", label: "Light text copied from a dark page", extra: true, probe: "Readable on its own page.", html: `<div style="background:#111;color:#fff"><p>${A} <span>Readable on its own page.</span> ${Z}</p></div>` },
+];
+
+const holder = document.getElementById("samples");
+for (const s of SAMPLES) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const h = document.createElement("h2");
+  h.textContent = s.label;
+  const area = document.createElement("div");
+  area.id = `sample-${s.id}`;
+  area.innerHTML = s.html; // fixed samples from this file only
+  const select = document.createElement("button");
+  select.type = "button";
+  select.textContent = "Select";
+  select.onclick = () => window.__select(s.id);
+  const scripted = document.createElement("button");
+  scripted.type = "button";
+  scripted.textContent = "Scripted copy";
+  scripted.onclick = () => window.__scriptedCopy(s.id);
+  card.append(h, select, scripted, area);
+  holder.append(card);
+}
+
+// ---- copying -------------------------------------------------------------------
+let current = null; // { id, how }
+
+window.__select = (id) => {
+  const range = document.createRange();
+  range.selectNodeContents(document.getElementById(`sample-${id}`));
+  const selection = getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  current = { id, how: "selection" };
+};
+
+/** What a page's own copy handler can do: any HTML beside an innocent plain text. */
+window.__scriptedCopy = (id) => {
+  const s = SAMPLES.find((x) => x.id === id);
+  const onCopy = (e) => {
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", `${A} ${Z}`);
+    e.clipboardData.setData("text/html", s.inline ?? s.html);
+  };
+  document.addEventListener("copy", onCopy, { once: true });
+  document.execCommand("copy");
+  document.removeEventListener("copy", onCopy);
+  current = { id, how: "copy handler" };
+};
+
+/** What a "Copy" button using the async clipboard API does. */
+window.__asyncCopy = async (id) => {
+  const s = SAMPLES.find((x) => x.id === id);
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      "text/plain": new Blob([`${A} ${Z}`], { type: "text/plain" }),
+      "text/html": new Blob([s.inline ?? s.html], { type: "text/html" }),
+    }),
+  ]);
+  current = { id, how: "clipboard.write" };
+};
+
+// ---- extraction (throwaway, to see what is possible; not a detector) ------------
+const BLOCK = /^(?:P|DIV|TR|LI|PRE|BR|H[1-6]|TABLE|UL|OL)$/;
+const SKIP = /^(?:STYLE|SCRIPT|TEMPLATE|HEAD|TITLE|NOSCRIPT)$/;
+
+function parse(html) {
+  return new DOMParser().parseFromString(html, "text/html"); // inert: runs and loads nothing
+}
+
+function rgb(value) {
+  const probe = document.createElement("i");
+  probe.style.color = value;
+  if (!probe.style.color) return null;
+  document.body.append(probe);
+  const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(probe).color);
+  probe.remove();
+  return m && m[4] !== "0" ? [+m[1], +m[2], +m[3]] : null;
+}
+
+/** Why this element's own inline style hides it, or null. Colour is judged against the nearest stated background. */
+function hiddenBy(el, inherited) {
+  const st = el.style;
+  if (st.display === "none") return "display:none";
+  if (st.opacity !== "" && Number(st.opacity) === 0) return "opacity:0";
+  if (st.fontSize !== "" && parseFloat(st.fontSize) === 0) return "font-size:0";
+  const away = [st.left, st.top, st.textIndent, st.marginLeft].some((v) => parseFloat(v) <= -900);
+  if (away) return "off screen";
+  const clipped = (st.clip !== "" && st.clip !== "auto") || (/^0|^1px/.test(st.width) && /^0|^1px/.test(st.height));
+  if (clipped && /absolute|fixed/.test(st.position)) return "clipped to nothing";
+  if (inherited.color && inherited.background && inherited.color.every((c, i) => Math.abs(c - inherited.background[i]) < 12)) return "text colour matches background";
+  return null;
+}
+
+function extract(html, visibleOnly) {
+  let out = "";
+  const reasons = new Set();
+  const walk = (node, ctx) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        if (visibleOnly && ctx.invisible) reasons.add("visibility:hidden");
+        else out += child.nodeValue;
+      } else if (child.nodeType === 1 && !SKIP.test(child.tagName)) {
+        const next = { ...ctx };
+        if (child.style.color) next.color = rgb(child.style.color) ?? ctx.color;
+        if (child.style.backgroundColor) next.background = rgb(child.style.backgroundColor) ?? ctx.background;
+        if (child.style.visibility) next.invisible = child.style.visibility !== "visible";
+        const why = visibleOnly ? hiddenBy(child, next) : null;
+        if (why) {
+          reasons.add(why);
+          continue;
+        }
+        walk(child, next);
+        if (BLOCK.test(child.tagName)) out += "\n";
+        else if (/^T[DH]$/.test(child.tagName)) out += "\t";
+      }
+    }
+  };
+  walk(parse(html).body, { color: null, background: null, invisible: false });
+  return { text: out.replace(/[^\S\n\t]+/g, " ").replace(/\n{2,}/g, "\n").trim(), reasons: [...reasons] };
+}
+
+const words = (t) => t.split(/\s+/).filter(Boolean);
+/** Words of a that are not in b, counting repeats: the "in HTML, not in plain text" comparison. */
+function extraWords(a, b) {
+  const have = new Map();
+  for (const w of words(b)) have.set(w, (have.get(w) ?? 0) + 1);
+  return words(a).filter((w) => {
+    const n = have.get(w) ?? 0;
+    have.set(w, n - 1);
+    return n <= 0;
+  });
+}
+
+// ---- pasting -------------------------------------------------------------------
+window.__last = null;
+document.getElementById("target").addEventListener("paste", (e) => {
+  e.preventDefault(); // measured, not inserted
+  const s = SAMPLES.find((x) => x.id === current?.id);
+  const plain = e.clipboardData.getData("text/plain");
+  const html = e.clipboardData.getData("text/html");
+  const all = extract(html, false);
+  const visible = extract(html, true);
+  const probe = s?.probe ?? "";
+  const inPlain = probe !== "" && plain.includes(probe);
+  const inHtml = probe !== "" && html.includes(probe);
+  const row = {
+    id: s?.id ?? "unknown",
+    label: s?.label ?? "Something else",
+    how: current?.how ?? "elsewhere",
+    trusted: e.isTrusted,
+    types: [...e.clipboardData.types],
+    plain,
+    html,
+    where: inPlain && inHtml ? "both" : inPlain ? "plain" : inHtml ? "HTML" : "neither",
+    inHtmlText: all.text.includes(probe),
+    allText: all.text,
+    visibleText: visible.text,
+    probeInVisible: visible.text.includes(probe),
+    reasons: visible.reasons,
+    htmlWordsNotInPlain: extraWords(all.text, plain),
+    plainWordsNotVisible: extraWords(plain, visible.text),
+  };
+  window.__last = row;
+  const tr = document.createElement("tr");
+  for (const v of [row.label, row.how, row.types.join(", "), row.plain, row.html, row.where, `${row.visibleText}${row.reasons.length ? `\n[left out: ${row.reasons.join(", ")}]` : ""}`]) {
+    const td = document.createElement("td");
+    const pre = document.createElement("pre");
+    pre.textContent = v; // text only: pasted HTML is never rendered here
+    td.append(pre);
+    tr.append(td);
+  }
+  document.getElementById("rows").append(tr);
+});
+
+window.__ids = SAMPLES.map((s) => ({ id: s.id, label: s.label, extra: !!s.extra }));
+window.__focusTarget = () => {
+  // focus() alone leaves the selection in the sample if the box already had focus.
+  const target = document.getElementById("target");
+  target.focus();
+  getSelection().collapse(target, 0);
+};
+</script>
+</body>
+</html>

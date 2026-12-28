@@ -54,10 +54,20 @@ export class Browser {
     if (sessionId) message["sessionId"] = sessionId;
     (this.child.stdio[3] as WritableStream).write(JSON.stringify(message) + "\0");
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (this.pending.delete(id)) reject(new Error(`timeout: ${method}`));
       }, 20_000);
+      // Clear the timer on a reply, or it keeps the process alive after the work is done.
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
     });
   }
 
