@@ -7,17 +7,18 @@
 //    preventDefault on it, the page has inserted the text;
 // 2. document.execCommand("insertText"), which keeps the undo history and
 //    fires beforeinput and input events as a typed insertion does;
-// 3. setRangeText for <input> and <textarea>, followed by an input event.
+// 3. setRangeText for <input> and <textarea> (or adding to the end, for field
+//    types without a selection), followed by an input event.
 
 export type PasteTarget =
-  | { kind: "field"; el: HTMLInputElement | HTMLTextAreaElement; start: number; end: number }
+  | { kind: "field"; el: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }
   | { kind: "editable"; el: HTMLElement; range: Range | null }
   | { kind: "none" };
 
 export type InsertedBy = "page-paste-handler" | "execCommand" | "setRangeText" | "nothing";
 
 function isField(el: unknown): el is HTMLInputElement | HTMLTextAreaElement {
-  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(?:text|search|url|email|tel|password|)$/.test(el.type));
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(?:text|search|url|email|tel|password|number|)$/.test(el.type));
 }
 
 function selectionFor(el: HTMLElement): Selection | null {
@@ -29,7 +30,7 @@ function selectionFor(el: HTMLElement): Selection | null {
 export function capture(event: Event): PasteTarget {
   for (const node of event.composedPath()) {
     if (isField(node)) {
-      return { kind: "field", el: node, start: node.selectionStart ?? node.value.length, end: node.selectionEnd ?? node.value.length };
+      return { kind: "field", el: node, start: node.selectionStart, end: node.selectionEnd };
     }
     if (node instanceof HTMLElement && node.isContentEditable) {
       const selection = selectionFor(node);
@@ -40,11 +41,29 @@ export function capture(event: Event): PasteTarget {
   return { kind: "none" };
 }
 
+/**
+ * Puts the caret or selection back in a field. Email and number fields have no
+ * selection a script can read or set (setSelectionRange throws), but the
+ * browser brings their caret back by itself when they are focused.
+ */
+function restoreSelection({ el, start, end }: PasteTarget & { kind: "field" }): void {
+  if (start !== null && el.selectionStart !== null) el.setSelectionRange(start, end);
+}
+
+/**
+ * Lets go of an email or number field before the warning opens. If the field
+ * still had focus, closing the dialog would hand it back with the caret at the
+ * end; released first, it keeps the selection for restoreSelection's focus.
+ */
+export function release(target: PasteTarget): void {
+  if (target.kind === "field" && target.start === null) target.el.blur();
+}
+
 /** Puts focus back where the paste was going, without inserting anything. */
 export function refocus(target: PasteTarget): void {
   if (target.kind === "none") return;
   target.el.focus({ preventScroll: true });
-  if (target.kind === "field") target.el.setSelectionRange(target.start, target.end);
+  if (target.kind === "field") restoreSelection(target);
 }
 
 export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, html: string | null = null): InsertedBy {
@@ -52,7 +71,7 @@ export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, 
   const { el } = target;
   el.focus({ preventScroll: true });
   if (target.kind === "field") {
-    target.el.setSelectionRange(target.start, target.end);
+    restoreSelection(target);
   } else if (target.range) {
     const selection = selectionFor(el);
     selection?.removeAllRanges();
@@ -69,7 +88,9 @@ export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, 
   if (document.execCommand("insertText", false, text)) return "execCommand";
 
   if (target.kind === "field") {
-    target.el.setRangeText(text, target.start, target.end, "end");
+    const { start, end } = target;
+    if (start !== null && end !== null && target.el.selectionStart !== null) target.el.setRangeText(text, start, end, "end");
+    else target.el.value += text;
     target.el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertFromPaste", data: text }));
     return "setRangeText";
   }

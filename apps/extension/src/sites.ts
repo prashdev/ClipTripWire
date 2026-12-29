@@ -1,5 +1,6 @@
 // The registration shared by the popup and the background worker: one content
-// script per site the user turned on, keyed by host.
+// script per site the user turned on, keyed by its full pattern. http and https
+// are separate sites, with separate access, so each has its own registration.
 
 export const SITES_KEY = "sites";
 
@@ -7,8 +8,13 @@ export function hostOf(pattern: string): string {
   return pattern.replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "");
 }
 
+/** The site as the settings page names it. http is spelled out, so the two versions of a site can be told apart. */
+export function siteName(pattern: string): string {
+  return pattern.startsWith("http://") ? `http://${hostOf(pattern)}` : hostOf(pattern);
+}
+
 export function scriptId(pattern: string): string {
-  return `site-${hostOf(pattern).replace(/[^a-z0-9.-]/gi, "_")}`;
+  return `site-${pattern}`;
 }
 
 export function scriptFor(pattern: string): chrome.scripting.RegisteredContentScript {
@@ -31,15 +37,23 @@ export async function storedSites(): Promise<string[]> {
   return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
 }
 
-/** Registers the content script for every stored site that still has access and is not registered. */
+/**
+ * Registers the content script for every stored site that still has access and
+ * is not registered, then removes registrations that match no stored site.
+ * Betas 1 to 3 used IDs without the scheme; those are replaced here.
+ */
 export async function restoreRegistrations(): Promise<number> {
   const registered = new Set((await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id));
+  const sites = await storedSites();
   let restored = 0;
-  for (const pattern of await storedSites()) {
+  for (const pattern of sites) {
     if (registered.has(scriptId(pattern))) continue;
     if (!(await chrome.permissions.contains({ origins: [pattern] }))) continue;
     await chrome.scripting.registerContentScripts([scriptFor(pattern)]);
     restored++;
   }
+  const wanted = new Set(sites.map(scriptId));
+  const stale = [...registered].filter((id) => !wanted.has(id));
+  if (stale.length > 0) await chrome.scripting.unregisterContentScripts({ ids: stale });
   return restored;
 }

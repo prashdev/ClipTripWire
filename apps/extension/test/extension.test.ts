@@ -31,9 +31,10 @@ const LARGE_CLIP = 64 * 1024;
 const PRELUDE = `
 var __written = [], __messages = [], __storageWrites = [], __inserted = [], __listeners = [], __focus = [];
 var __store = {}, __visible = true, __onChanged = null;
+var __now = 0, __elements = [], __report = () => {}, __frame = () => {};
 class Node { }
 class HTMLElement extends Node {
-  constructor(tag) { super(); this.localName = tag; this.children = []; this._text = ""; this.attributes = {}; this.isConnected = false;
+  constructor(tag) { super(); __elements.push(this); this.localName = tag; this.children = []; this._text = ""; this.attributes = {}; this.isConnected = false;
     this.handlers = {}; this.open = false; this.id = ""; this.className = ""; this.type = ""; this.isContentEditable = false;
     this.style = { setProperty: (p, v) => { this.attributes["style:" + p] = v; } }; }
   set textContent(v) { this._text = String(v); __written.push(String(v)); }
@@ -46,6 +47,7 @@ class HTMLElement extends Node {
   close() { this.open = false; }
   remove() { this.isConnected = false; }
   focus() { __focus.push(this.id || this.localName); }
+  blur() {}
   checkVisibility() { return __visible; }
   getRootNode() { return document; }
 }
@@ -60,6 +62,13 @@ class HTMLInputElement extends HTMLTextAreaElement { }
 class DataTransfer { constructor() { this.data = {}; } setData(t, v) { this.data[t] = v; } }
 class ClipboardEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } }
 class InputEvent extends ClipboardEvent { }
+class HTMLEmailElement extends HTMLInputElement {
+  constructor() { super(); this.type = "email"; this.selectionStart = null; this.selectionEnd = null; }
+  setSelectionRange() { throw new Error("InvalidStateError"); }
+  setRangeText() { throw new Error("InvalidStateError"); }
+}
+class IntersectionObserver { constructor(f, o) { this.options = o; __report = (isVisible) => f([{ isVisible }]); } observe() { __report(true); } disconnect() {} }
+var requestAnimationFrame = (f) => { __frame = f; return 1; };
 class MutationObserver { observe() {} disconnect() {} }
 var document = {
   readyState: "loading", scripts: [],
@@ -79,7 +88,7 @@ var chrome = {
   },
 };
 var crypto = { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = i * 37; return a; } };
-var performance = { now: () => 0 };
+var performance = { now: () => __now };
 var __date = Date;
 Date.now = () => 0; // the scan's clock: stopped, so a slow test machine cannot run out its time budget
 var setInterval = () => 1, clearInterval = () => {}, queueMicrotask = (f) => f();
@@ -96,9 +105,9 @@ function freshSandbox(): Sandbox {
   return s;
 }
 
-function paste(s: Sandbox, text: string, html = ""): { calls: string[]; field: any } {
+function paste(s: Sandbox, text: string, html = "", into = "HTMLTextAreaElement"): { calls: string[]; field: any } {
   const calls: string[] = [];
-  const field = runInNewContext("new HTMLTextAreaElement()", s);
+  const field = runInNewContext(`new ${into}()`, s);
   const listener = (s["__listeners"] as { type: string; fn: (e: unknown) => void }[]).find((l) => l.type === "paste");
   assert.ok(listener, "a paste listener is registered");
   listener.fn({
@@ -267,6 +276,133 @@ describe("hidden warning fallback and keyboard", () => {
     api(s).choose("cancel");
     assert.deepEqual(list(s, "__focus"), ["field"], "focus returns to the field");
     assert.deepEqual(list(s, "__inserted"), []);
+  });
+});
+
+describe("a page covering the warning", () => {
+  const press = (s: Sandbox, label: string, timeStamp = s["__now"] as number) => {
+    const button = (s["__elements"] as any[]).filter((e) => e.localName === "button" && e.textContent.startsWith(label)).at(-1);
+    button.handlers.click({ isTrusted: true, timeStamp });
+  };
+  /** Moves the clock on, with the page still drawing. */
+  const wait = (s: Sandbox, ms: number) => { s["__now"] += ms; s["__frame"](s["__now"]); };
+  const open = () => {
+    const s = freshSandbox();
+    paste(s, AWS_SECRET_LINE);
+    wait(s, 400);
+    return s;
+  };
+
+  it("pastes on a click once the warning has been in plain view", () => {
+    const s = open();
+    press(s, "Paste anyway");
+    assert.deepEqual(list(s, "__inserted"), [AWS_SECRET_LINE]);
+  });
+
+  it("ignores a paste click while something covers it, says why, and still lets Cancel work", () => {
+    for (const label of ["Paste anyway", "Paste safer version"]) {
+      const s = open();
+      s["__report"](false);
+      wait(s, 1000);
+      press(s, label);
+      assert.deepEqual(list(s, "__inserted"), [], label);
+      assert.ok(api(s).state().paused, "still paused");
+      assert.match(list(s, "__written").join("\n"), /is covering this warning/);
+      press(s, "Cancel");
+      assert.equal(api(s).state().paused, null);
+    }
+  });
+
+  it("ignores a paste click straight after the warning opens or the cover goes", () => {
+    const s = freshSandbox();
+    paste(s, AWS_SECRET_LINE);
+    wait(s, 100);
+    press(s, "Paste anyway");
+    wait(s, 400);
+    s["__report"](false);
+    wait(s, 1000);
+    s["__report"](true);
+    wait(s, 100);
+    press(s, "Paste anyway");
+    assert.deepEqual(list(s, "__inserted"), []);
+    wait(s, 300);
+    press(s, "Paste anyway");
+    assert.deepEqual(list(s, "__inserted"), [AWS_SECRET_LINE]);
+  });
+
+  it("ignores a paste click made while the page was stalled, when a cover would not have been reported yet", () => {
+    const s = open();
+    s["__now"] += 1000; // no frame drawn
+    press(s, "Paste anyway");
+    assert.deepEqual(list(s, "__inserted"), []);
+  });
+});
+
+describe("fields without a readable selection", () => {
+  it("pastes the choice into an email field, whose setSelectionRange throws", () => {
+    for (const [choice, expected] of [["anyway", /wJalr/], ["safer", /redacted/]] as const) {
+      const s = freshSandbox();
+      paste(s, AWS_SECRET_LINE, "", "HTMLEmailElement");
+      assert.equal(api(s).choose(choice), true);
+      assert.match(String(list(s, "__inserted")[0]), expected);
+    }
+  });
+
+  it("still pastes when the browser refuses insertText", () => {
+    const s = freshSandbox();
+    s["document"].execCommand = () => false;
+    const { field } = paste(s, AWS_SECRET_LINE, "", "HTMLEmailElement");
+    api(s).choose("anyway");
+    assert.equal(field.value, AWS_SECRET_LINE);
+  });
+
+  it("returns focus on Cancel", () => {
+    const s = freshSandbox();
+    paste(s, AWS_SECRET_LINE, "", "HTMLEmailElement");
+    s["__focus"].length = 0;
+    api(s).choose("cancel");
+    assert.deepEqual(list(s, "__focus"), ["field"]);
+  });
+});
+
+describe("site registrations", () => {
+  /** Runs the background worker's install handler over made-up settings; returns the registrations left. */
+  async function restore(sites: string[], registered: string[], granted = sites): Promise<{ id: string; matches?: string[] }[]> {
+    let scripts: { id: string; matches?: string[] }[] = registered.map((id) => ({ id }));
+    let install = () => {};
+    const listener = { addListener() {} };
+    runInNewContext(readFileSync(join(dir, "background.js"), "utf8"), {
+      chrome: {
+        runtime: { onInstalled: { addListener: (f: () => void) => { install = f; } }, onStartup: listener, onMessage: listener },
+        storage: { local: { get: async () => ({ sites }) } },
+        permissions: { contains: async (p: { origins: string[] }) => granted.includes(p.origins[0] ?? "") },
+        scripting: {
+          getRegisteredContentScripts: async () => [...scripts],
+          registerContentScripts: async (add: typeof scripts) => { scripts.push(...add); },
+          unregisterContentScripts: async (f: { ids: string[] }) => { scripts = scripts.filter((x) => !Array.from(f.ids).includes(x.id)); },
+        },
+      },
+    });
+    install();
+    await new Promise((r) => setTimeout(r, 20));
+    return scripts;
+  }
+  const HTTPS = "https://www.example.com/*";
+  const HTTP = "http://www.example.com/*";
+
+  it("registers the http and https versions of a site separately", async () => {
+    const scripts = await restore([HTTPS, HTTP], []);
+    assert.deepEqual(scripts.map((x) => Array.from(x.matches ?? [])), [[HTTPS], [HTTP]]);
+    assert.equal(new Set(scripts.map((x) => x.id)).size, 2);
+  });
+
+  it("replaces a registration from an earlier beta, whose ID left out the scheme", async () => {
+    const scripts = await restore([HTTPS], ["site-www.example.com"]);
+    assert.deepEqual(scripts.map((x) => x.id), [`site-${HTTPS}`]);
+  });
+
+  it("does not register a site whose access was taken away", async () => {
+    assert.deepEqual(await restore([HTTPS], [], []), []);
   });
 });
 

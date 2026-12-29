@@ -70,6 +70,19 @@ No clip content, no findings, no history, nothing synced. The browser harness re
 
 In the test build the test site is granted at install, so **Remove** could not give up its site access: Chrome does not let an extension remove a permission granted at install. In the normal build, site access is always granted at runtime and is removed.
 
+## Fixed after beta 3
+
+A review before the Chrome Web Store found four bugs in betas 1 to 3. The figures above are from the first MVP run; the harness now also covers these.
+
+| Bug | Fix |
+| --- | --- |
+| With one of the `http` and `https` versions of a site on, turning on the other did not check pastes there, and the popup said it did. Turning one off also stopped the other | Each version has its own registration. Registrations from earlier betas are replaced on update. The popup no longer says pastes are checked when nothing is running in the page |
+| A page could cover the warning in the top layer and pass a click through to **Paste anyway** | A click that would paste counts only when the warning has been in plain view for 300 ms ([threat model](threat-model.md), T3.2) |
+| In an email field, **Paste anyway** and **Paste safer version** pasted nothing | Field types whose selection scripts cannot read are handled, and a selection is still replaced |
+| With the warning hidden in a frame, the badge showed `!` but the popup offered no choice | The popup reads every frame it has access to and sends the choice to the right one |
+
+`SPIKE_PART=1` and `SPIKE_PART=2`, each with its own `SPIKE_PORT`, run the harness as two halves side by side.
+
 ## Manual Chrome checklist (before merging or publishing)
 
 In current Chrome stable on Windows, with a fresh profile. Record each result in this file.

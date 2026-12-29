@@ -36,6 +36,7 @@
 <div id="srchtml"><b>Bold</b> and <i>italic</i> text</div>
 
 <label for="in">input</label><input id="in">
+<label for="em">email field</label><input id="em" type="email">
 <label for="ta">textarea</label><textarea id="ta"></textarea>
 <label>contenteditable</label><div id="ce" contenteditable="true"></div>
 <label>input in an open shadow root</label><div id="shadow-host"></div>
@@ -108,7 +109,7 @@
   };
   window.__reset = () => {
     window.__log.length = 0;
-    for (const id of ["in", "ta", "fw"]) document.getElementById(id).value = "";
+    for (const id of ["in", "em", "ta", "fw"]) document.getElementById(id).value = "";
     host.shadowRoot.getElementById("shadow-in").value = "";
     for (const id of ["ce", "chat", "code-view"]) document.getElementById(id).textContent = "";
     window.chatModel = ""; window.codeModel = ""; window.fwModel = "";

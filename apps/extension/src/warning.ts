@@ -6,6 +6,12 @@
 // Screen readers: the dialog is an alertdialog named by its heading and
 // described by its summary, and focus moves to Cancel when it opens, so the
 // warning is announced. Escape cancels.
+//
+// Covering: a page can put its own element in the top layer above the dialog
+// and let clicks fall through it, so that "Continue" is really "Paste
+// anyway". The browser reports whether anything is drawn over the dialog
+// (IntersectionObserver with trackVisibility), and a click that would paste
+// counts only once the dialog has been clear for SETTLE_MS. Cancel always works.
 
 import type { Finding } from "../../../packages/core/src/index.ts";
 
@@ -22,11 +28,16 @@ export interface WarningOptions {
 
 export interface WarningHandle {
   host: HTMLElement;
-  /** True while the dialog is attached, open and actually drawn. */
+  /** True while the dialog is attached, open, actually drawn and not covered. */
   visible(): boolean;
   /** Closes the dialog without a choice, e.g. when the choice was made in the popup. */
   close(): void;
 }
+
+/** How long the warning must have been in plain view before a click may paste. */
+const SETTLE_MS = 300;
+/** A longer gap since the last drawn frame means the page was stalled, and what is known about covering is out of date. */
+const STALL_MS = 250;
 
 // The website's look (ClipTripWire/site.css), light or dark with the system.
 // The entrance moves the dialog but never fades it: visible() below treats a
@@ -56,6 +67,7 @@ button.primary{background:var(--ink);color:var(--on-ink)}
 button.primary:hover{background:var(--hover)}
 button.link{border-color:transparent;padding:10px 8px;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
+.blocked:empty{display:none}
 .small{font-size:13px;padding-top:12px;border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:no-preference){
   @keyframes arrive{from{transform:translateY(9px)}}
@@ -137,10 +149,37 @@ export function showWarning(options: WarningOptions): WarningHandle {
   dialog.append(buttons);
   dialog.append(make("p", "The page has not received this paste. It receives only what you choose to paste. Escape cancels.", "small"));
 
+  const blocked = make("p", undefined, "blocked");
+  blocked.setAttribute("role", "status");
+  dialog.append(blocked);
+
+  /** When the dialog was last reported clear of anything over it, or null while it is covered or not yet known. */
+  let clearSince: number | null = null;
+  let covered = false;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries.at(-1) as (IntersectionObserverEntry & { isVisible?: boolean }) | undefined;
+      if (!entry) return;
+      covered = entry.isVisible !== true;
+      if (covered) clearSince = null;
+      else clearSince ??= performance.now();
+    },
+    { trackVisibility: true, delay: 100 } as IntersectionObserverInit,
+  );
+  let lastFrame = 0;
+  const tick = (now: number) => {
+    if (done) return;
+    lastFrame = now;
+    requestAnimationFrame(tick);
+  };
+  const inPlainView = (event: Event) =>
+    clearSince !== null && performance.now() - clearSince >= SETTLE_MS && event.timeStamp - lastFrame < STALL_MS;
+
   let done = false;
   const close = () => {
     if (done) return;
     done = true;
+    observer.disconnect();
     if (dialog.open) dialog.close();
     host.remove();
   };
@@ -153,7 +192,9 @@ export function showWarning(options: WarningOptions): WarningHandle {
   // a scripted click from ever choosing for the user.
   const on = (button: HTMLButtonElement, choice: Choice) =>
     button.addEventListener("click", (event) => {
-      if (event.isTrusted) finish(choice);
+      if (!event.isTrusted) return;
+      if (choice === "cancel" || inPlainView(event)) finish(choice);
+      else if (covered) blocked.textContent = "Something on this page is covering this warning. To paste, use the ClipTripwire button in the browser's toolbar.";
     });
   on(cancel, "cancel");
   on(anyway, "anyway");
@@ -167,9 +208,11 @@ export function showWarning(options: WarningOptions): WarningHandle {
   document.documentElement.append(host);
   dialog.showModal();
   cancel.focus();
+  observer.observe(dialog);
+  requestAnimationFrame(tick);
 
   const visible = () => {
-    if (done || !host.isConnected || !dialog.open) return false;
+    if (done || covered || !host.isConnected || !dialog.open) return false;
     const check = (dialog as HTMLElement & { checkVisibility?: (o: Record<string, boolean>) => boolean }).checkVisibility;
     return check ? check.call(dialog, { checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }) : true;
   };

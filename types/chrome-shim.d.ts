@@ -73,7 +73,7 @@ declare namespace chrome {
     function getRegisteredContentScripts(filter?: { ids?: string[] }): Promise<RegisteredContentScript[]>;
     function executeScript(injection: { target: { tabId: number; allFrames?: boolean }; files: string[] }): Promise<InjectionResult[]>;
     function executeScript<A extends unknown[]>(injection: {
-      target: { tabId: number; allFrames?: boolean };
+      target: { tabId: number; allFrames?: boolean; frameIds?: number[] };
       func: (...args: A) => unknown;
       args?: A;
     }): Promise<InjectionResult[]>;

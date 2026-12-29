@@ -8,7 +8,8 @@
 //                    scripts could see a paste before ClipTripwire. "Reload
 //                    page" fixes that.
 //
-// If a paste is paused and the page has hidden the warning, the popup shows
+// If a paste is paused and the page has hidden or covered the warning, in the
+// page itself or in a frame inside it, the popup shows
 // the checks that fired (titles only, never clip text) and offers the same
 // choice. The page state comes from the content script through
 // chrome.scripting, in the extension's isolated world.
@@ -44,6 +45,8 @@ interface Site {
 }
 
 let site: Site | null = null;
+/** The frame holding the paused paste the popup shows; 0 is the page itself. */
+let pausedFrame = 0;
 /** When the test harness opens this page in a tab, it names the page it stands for. */
 const harnessUrl = new URLSearchParams(location.search).get("tabUrl");
 
@@ -52,15 +55,18 @@ async function findTab(): Promise<chrome.tabs.Tab | undefined> {
   return (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
 }
 
-async function pageState(tabId: number): Promise<PageState | null> {
+/** The state of every frame ClipTripwire has access to and runs in, the page itself first. */
+async function frameStates(tabId: number): Promise<{ frameId: number; state: PageState }[]> {
   try {
-    const [frame] = await chrome.scripting.executeScript({
-      target: { tabId },
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
       func: () => (globalThis as { __cliptripwire?: { state(): unknown } }).__cliptripwire?.state() ?? null,
     });
-    return (frame?.result as PageState | null | undefined) ?? null;
+    return frames
+      .flatMap((f) => (f.result ? [{ frameId: f.frameId, state: f.result as PageState }] : []))
+      .sort((a, b) => a.frameId - b.frameId);
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -92,15 +98,18 @@ function listFindings(list: HTMLUListElement, findings: readonly FindingView[]):
   }
 }
 
-function drawPaused(state: PageState | null): void {
-  const minor = state?.noticed ?? [];
+function drawPaused(frames: readonly { frameId: number; state: PageState }[]): void {
+  const minor = frames.flatMap((f) => f.state.noticed);
   ui.noticed.hidden = minor.length === 0;
   listFindings(ui.noticedFindings, minor);
-  const p = state?.paused;
+  // A paste whose warning cannot be used on the page comes first: this is the only place to choose.
+  const frame = frames.find((f) => f.state.paused?.hidden) ?? frames.find((f) => f.state.paused);
+  pausedFrame = frame?.frameId ?? 0;
+  const p = frame?.state.paused;
   ui.paused.hidden = !p;
   if (!p) return;
   ui.pausedWhy.textContent = p.hidden
-    ? `${p.summary} The page hid ClipTripwire's warning, so the choice is here instead.`
+    ? `${p.summary} The page hid or covered ClipTripwire's warning, so the choice is here instead.`
     : `${p.summary} The warning is open on the page; you can also choose here.`;
   listFindings(ui.pausedFindings, p.findings);
   ui.chooseSafer.hidden = !p.safer;
@@ -123,14 +132,19 @@ async function render(): Promise<void> {
 
   const granted = await chrome.permissions.contains({ origins: [site.pattern] });
   const registered = (await chrome.scripting.getRegisteredContentScripts({ ids: [scriptId(site.pattern)] })).length > 0;
-  const state = await pageState(tab.id);
-  drawPaused(state);
+  const frames = await frameStates(tab.id);
+  const state = frames.find((f) => f.frameId === 0)?.state ?? null;
+  drawPaused(frames);
 
   if (granted && registered) {
     if (state?.full) {
       setMode("on");
       ui.state.textContent = "Checking pastes on this site.";
       show(ui.disable);
+    } else if (!state) {
+      setMode("reload");
+      ui.state.textContent = "This site is turned on, but pastes on this page are not checked yet. Reload the page to start.";
+      show(ui.reload, ui.disable);
     } else {
       setMode("reload");
       ui.state.textContent =
@@ -204,7 +218,7 @@ async function choose(choice: Choice): Promise<void> {
   if (!site) return;
   const tabId = site.tabId;
   await chrome.scripting.executeScript({
-    target: { tabId },
+    target: { tabId, frameIds: [pausedFrame] },
     func: (c: Choice) => (globalThis as { __cliptripwire?: { choose(c: Choice): boolean } }).__cliptripwire?.choose(c) ?? false,
     args: [choice],
   });

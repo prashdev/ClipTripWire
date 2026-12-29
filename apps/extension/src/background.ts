@@ -5,7 +5,7 @@
 //    browser start, register the content script again for every site the
 //    user turned on that still has access.
 // 2. Set or clear the toolbar badge for a tab when its content script says a
-//    paste is paused behind a warning the page hid. The message is one of three
+//    paste is paused behind a warning the page hid or covered. The message is one of three
 //    fixed words; anything else is ignored.
 
 import { restoreRegistrations } from "./sites.ts";
