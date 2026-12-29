@@ -116,6 +116,9 @@ function saferVersion(
   return { text: current, label: `Paste safer version (${done.join(", ")})` };
 }
 
+/** Said when a check crashed. Fixed words: the error itself could hold clip text, so it is dropped unread. */
+const CRASHED = "ClipTripwire ran into an error, so this paste was not fully checked.";
+
 function note(result: ScanResult, htmlResult: HtmlResult): string | null {
   if (htmlResult.status === "skipped") return "The formatted version of this copy is too large to check for hidden text.";
   if (htmlResult.status === "partial") return "The formatted version of this copy could not be fully checked for hidden text.";
@@ -190,40 +193,77 @@ function watch(p: Pending): { stop(): void } {
 }
 
 function pause(target: PasteTarget, text: string, html: string, result: ScanResult, htmlResult: HtmlResult, options: { packs?: string[] }): void {
+  const hiddenIn = htmlResult.findings.length > 0 ? html : null;
+  hold({
+    target,
+    text,
+    html: hiddenIn,
+    safer: saferVersion(text, result.findings, options, hiddenIn),
+    findings: [...htmlResult.findings, ...result.findings].filter(shown),
+  }, note(result, htmlResult));
+}
+
+/** Keeps a stopped paste and asks what to do with it. Runs no checks, so it still works when a check has crashed. */
+function hold(paste: Pick<Pending, "target" | "text" | "html" | "safer" | "findings">, said: string | null): void {
   // One decision at a time. A second paste while a visible warning is open is
   // dropped; if the earlier warning was hidden or removed by the page, the
   // new paste replaces it.
   if (pending && !pending.hidden && pending.warning?.visible()) return;
   if (pending) resolve("cancel", false);
 
-  const hiddenIn = htmlResult.findings.length > 0 ? html : null;
-  const p: Pending = {
-    target,
-    text,
-    html: hiddenIn,
-    safer: saferVersion(text, result.findings, options, hiddenIn),
-    findings: [...htmlResult.findings, ...result.findings].filter(shown),
-    warning: null,
-    hidden: false,
-    watcher: null,
-  };
+  const p: Pending = { ...paste, warning: null, hidden: false, watcher: null };
   pending = p;
-  release(target);
-  p.warning = showWarning({
+  try {
+    release(p.target);
+    p.warning = openWarning(p, said);
+    p.watcher = watch(p);
+  } catch {
+    // The warning cannot be shown on this page: the paste stays paused and the popup offers the choice.
+    p.hidden = true;
+    signal("paused-hidden");
+  }
+}
+
+function openWarning(p: Pending, said: string | null): WarningHandle {
+  return showWarning({
     findings: p.findings,
-    note: note(result, htmlResult),
+    note: said,
     safer: p.safer?.label ?? null,
     onChoice: (choice) => {
       if (pending === p) resolve(choice, false);
     },
   });
-  p.watcher = watch(p);
 }
 
 function onPaste(event: ClipboardEvent): void {
   // Pastes a page script makes up are not the user's, and insert nothing by
   // themselves; the ones this script dispatches carry the user's choice.
   if (!event.isTrusted || ours.has(event)) return;
+  try {
+    check(event);
+  } catch {
+    // Whatever went wrong, an unchecked paste must not go through by itself.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    holdUnchecked(event);
+  }
+}
+
+/** Pauses a paste whose check crashed, with whatever can still be read of it. */
+function holdUnchecked(event: ClipboardEvent): void {
+  const paste = { target: { kind: "none" } as PasteTarget, text: "", html: null as string | null, safer: null, findings: [] };
+  try {
+    paste.text = event.clipboardData?.getData("text/plain") ?? "";
+    paste.html = event.clipboardData?.getData("text/html") || null;
+    paste.target = capture(event);
+    if (paste.text === "" && paste.html) paste.text = visibleText(paste.html);
+  } catch {
+    // Offer what was read before this failed.
+  }
+  hold(paste, CRASHED);
+}
+
+function check(event: ClipboardEvent): void {
   const data = event.clipboardData;
   const html = data ? data.getData("text/html") : "";
   // A page can put HTML on the clipboard with no plain text beside it.

@@ -9,10 +9,10 @@
 //                    page" fixes that.
 //
 // If a paste is paused and the page has hidden or covered the warning, in the
-// page itself or in a frame inside it, the popup shows
-// the checks that fired (titles only, never clip text) and offers the same
-// choice. The page state comes from the content script through
-// chrome.scripting, in the extension's isolated world.
+// page itself or in a frame inside it, the popup shows the checks that fired
+// (titles only, never clip text) and offers the same choice. The page state
+// comes from the content script through chrome.scripting, in the extension's
+// isolated world.
 
 import { SITES_KEY, scriptFor, scriptId, storedSites } from "./sites.ts";
 import type { FindingView, PageState } from "./content.ts";
@@ -109,7 +109,7 @@ function drawPaused(frames: readonly { frameId: number; state: PageState }[]): v
   ui.paused.hidden = !p;
   if (!p) return;
   ui.pausedWhy.textContent = p.hidden
-    ? `${p.summary} The page hid or covered ClipTripwire's warning, so the choice is here instead.`
+    ? `${p.summary} ClipTripwire's warning is hidden, covered or could not be shown on the page, so the choice is here instead.`
     : `${p.summary} The warning is open on the page; you can also choose here.`;
   listFindings(ui.pausedFindings, p.findings);
   ui.chooseSafer.hidden = !p.safer;

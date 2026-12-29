@@ -338,6 +338,45 @@ describe("a page covering the warning", () => {
   });
 });
 
+describe("a check that crashes", () => {
+  const crash = () => { throw new Error(MARKER); };
+
+  it("pauses the paste, says it was not fully checked, and offers no safer version", () => {
+    const s = freshSandbox();
+    s["__date"].now = crash; // the scan's clock
+    const { calls } = paste(s, "Thursday's deploy went fine.");
+    assert.ok(calls.includes("preventDefault") && calls.includes("stop"));
+    assert.match(list(s, "__written").join("\n"), /ran into an error, so this paste was not fully checked/);
+    assert.equal(api(s).state().paused.safer, null);
+    assert.deepEqual(list(s, "__inserted"), []);
+    api(s).choose("anyway");
+    assert.deepEqual(list(s, "__inserted"), ["Thursday's deploy went fine."]);
+    assert.ok(!JSON.stringify([list(s, "__written"), list(s, "__messages")]).includes(MARKER), "the error's own text is dropped");
+  });
+
+  it("checks the next paste as normal once the fault is gone", () => {
+    const s = freshSandbox();
+    s["__date"].now = crash;
+    paste(s, "Thursday's deploy went fine.");
+    api(s).choose("cancel");
+    s["__date"].now = () => 0;
+    assert.deepEqual(paste(s, "Thursday's deploy went fine.").calls, []);
+    assert.ok(paste(s, AWS_SECRET_LINE).calls.includes("preventDefault"));
+  });
+
+  it("keeps the paste paused and asks for the badge when the warning itself cannot be shown", () => {
+    const s = freshSandbox();
+    s["document"].createElement = crash;
+    const { calls } = paste(s, AWS_SECRET_LINE);
+    assert.ok(calls.includes("preventDefault"));
+    assert.equal(api(s).state().paused.hidden, true);
+    assert.deepEqual(list(s, "__messages").map((m) => JSON.stringify(m)), ['{"kind":"paused-hidden"}']);
+    assert.deepEqual(list(s, "__inserted"), []);
+    assert.equal(api(s).choose("safer"), true);
+    assert.match(String(list(s, "__inserted")[0]), /redacted/);
+  });
+});
+
 describe("fields without a readable selection", () => {
   it("pastes the choice into an email field, whose setSelectionRange throws", () => {
     for (const [choice, expected] of [["anyway", /wJalr/], ["safer", /redacted/]] as const) {

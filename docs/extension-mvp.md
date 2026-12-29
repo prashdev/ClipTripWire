@@ -72,7 +72,7 @@ In the test build the test site is granted at install, so **Remove** could not g
 
 ## Fixed after beta 3
 
-A review before the Chrome Web Store found four bugs in betas 1 to 3. The figures above are from the first MVP run; the harness now also covers these.
+Released in beta 4. A review before the Chrome Web Store found four bugs in betas 1 to 3, and a gap in how errors were handled. The figures above are from the first MVP run; the harness now also covers these.
 
 | Bug | Fix |
 | --- | --- |
@@ -80,6 +80,7 @@ A review before the Chrome Web Store found four bugs in betas 1 to 3. The figure
 | A page could cover the warning in the top layer and pass a click through to **Paste anyway** | A click that would paste counts only when the warning has been in plain view for 300 ms ([threat model](threat-model.md), T3.2) |
 | In an email field, **Paste anyway** and **Paste safer version** pasted nothing | Field types whose selection scripts cannot read are handled, and a selection is still replaced |
 | With the warning hidden in a frame, the badge showed `!` but the popup offered no choice | The popup reads every frame it has access to and sends the choice to the right one |
+| An unexpected error during a check would have let the paste through. No way to cause one was found | The paste is paused, and the warning says it was not fully checked. If the warning itself cannot be shown, the popup offers the choice |
 
 `SPIKE_PART=1` and `SPIKE_PART=2`, each with its own `SPIKE_PORT`, run the harness as two halves side by side.
 

@@ -529,6 +529,21 @@ async function coverScenarios(): Promise<void> {
   await closeSession(s);
 }
 
+/** A check that crashes must hold even a clean paste. The fault is put into the extension's own world, where a page cannot reach. */
+async function crashScenario(): Promise<void> {
+  const s = await open(`${GRANTED}/fields.html`);
+  const contextId = isolated.get(s);
+  await browser.send("Runtime.evaluate", { expression: "Date.now = () => { throw new Error('fault'); }", contextId }, s);
+  await paste(s, "ta", CLEAN);
+  const w = await warning(s);
+  const said = w ? textOf(w.host).includes("not fully checked") : false;
+  const empty = String(await page(s, `__value("ta")`)) === "";
+  await choose(s, "Paste anyway");
+  const value = String(await page(s, `__value("ta")`));
+  record("a check crashes", "clean paste", said && empty && value === CLEAN, `paused=${!!w} says so=${said} nothing inserted=${empty} Paste anyway works=${value === CLEAN}`);
+  await closeSession(s);
+}
+
 /** A choice in an email field replaces the selected text, as a paste would, though scripts cannot read that selection. */
 async function emailSelection(): Promise<void> {
   const s = await open(`${GRANTED}/fields.html`);
@@ -628,6 +643,7 @@ async function main(): Promise<void> {
       await handCheckPage();
       await coverScenarios();
       await emailSelection();
+      await crashScenario();
       await frameFallback();
       await schemeScenarios();
       // Back to a site that is not turned on, for the rest.
