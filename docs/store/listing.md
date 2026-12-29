@@ -21,7 +21,7 @@ Warns before you paste a secret, a risky command or hidden text into a site you 
 ```
 ClipTripwire checks what you paste, on your device, and pauses the paste when it finds something risky.
 
-It is easy to paste an API key into an AI chat, or copy a command that does more than it says. ClipTripwire steps in before the website receives the text, tells you which check fired, and lets you decide.
+It is easy to paste an API key into an AI chat, or copy a command that does more than it says. ClipTripwire steps in before the website receives the text, tells you what it found and why it matters, and lets you decide.
 
 WHAT IT CHECKS FOR
 • Secrets: private keys, passwords in web addresses, and keys and tokens from services such as AWS, GitHub, Stripe and OpenAI.
@@ -29,7 +29,7 @@ WHAT IT CHECKS FOR
 • Hidden text: invisible characters, characters that change the order you read text in, and risky words a web page hid in what you copied.
 
 WHAT HAPPENS WHEN IT FINDS SOMETHING
-The paste stops and a warning opens. You can:
+The paste stops and a warning opens. It shows the risky part, with secrets masked, and what the safer version would change. You can:
 • paste a safer version, for example with the secret removed;
 • cancel;
 • paste it anyway.

@@ -533,6 +533,7 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 ### 7.4 Other extension rules
 
 - The warning UI lives in a closed shadow root, so page styles cannot break it and page scripts cannot read it through `element.shadowRoot`.
+- For each kind of finding, the warning shows its title, severity, a short reason, an excerpt and what the safer version changes. Excerpts come from `previewAround()` in the core, which returns plain strings: secrets are masked to rule name and length whichever packs are on, values that look like credentials are hidden, links are broken, and invisible characters are named or counted. They are drawn with `textContent`. If a safe excerpt cannot be made, the finding is shown without one.
 - Clip content is never written to the DOM outside that shadow root, never put in an attribute and never sent with `postMessage`.
 - The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind }`, one of `"paused-hidden"`, `"noticed"` or `"cleared"`, asking for the toolbar badge, and the build fails on any other message.
 - The popup reads the page state through `chrome.scripting.executeScript` in the isolated world: whether protection started at page load, and the titles, severities and rule IDs of a paused paste. Never the text.

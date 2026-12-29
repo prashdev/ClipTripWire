@@ -6,14 +6,15 @@
 //
 // Clip text stays in this script. It is not sent to the service worker (the
 // only message is a fixed word asking for the toolbar badge), not written to
-// the DOM outside the warning's closed shadow root (which shows no clip text
-// anyway), not stored and not logged (architecture 7.4). The popup can ask
+// the DOM outside the warning's closed shadow root (which shows only short
+// excerpts, with secrets masked), not stored and not logged (architecture 7.4). The popup can ask
 // this script, through chrome.scripting, for its state: whether protection
 // started at page load, and the titles of the checks on a paused paste.
 
 import { applyRemedy, rulePacks, scan, scanHtml, visibleText, withoutHidden } from "../../../packages/core/src/index.ts";
 import type { Finding, HtmlResult, ScanResult } from "../../../packages/core/src/index.ts";
 import { capture, insert, refocus, release, type PasteTarget } from "./insert.ts";
+import { explain } from "./explain.ts";
 import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
 import { PACKS_KEY, enabledPackIds } from "./settings.ts";
 
@@ -226,7 +227,8 @@ function hold(paste: Pick<Pending, "target" | "text" | "html" | "safer" | "findi
 
 function openWarning(p: Pending, said: string | null): WarningHandle {
   return showWarning({
-    findings: p.findings,
+    count: p.findings.length,
+    cards: explain(p.findings, p.text, p.html, p.safer !== null),
     note: said,
     safer: p.safer?.label ?? null,
     onChoice: (choice) => {

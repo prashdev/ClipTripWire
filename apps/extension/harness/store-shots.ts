@@ -1,7 +1,7 @@
 // SYNTHETIC: makes the Chrome Web Store images in docs/store/images from the
 // real extension, over a made-up chat page and made-up clips.
 //
-//   node apps/extension/harness/store-shots.ts
+//   node apps/extension/harness/store-shots.ts [outDir] [light|dark]
 //
 // Uses the test build with its test host changed to chat.example.com, so the
 // popup and settings show a reserved example name. Everything the extension
@@ -19,7 +19,8 @@ import { Browser } from "./cdp.ts";
 type Json = Record<string, any>;
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
-const OUT = join(ROOT, "docs", "store", "images");
+const OUT = join(ROOT, process.argv[2] ?? join("docs", "store", "images"));
+const THEME = process.argv[3] === "dark" ? "dark" : "light";
 const EXECUTABLE = process.env["SPIKE_BROWSER"] ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const PORT = Number(process.env["SPIKE_PORT"] ?? 4178);
 const HOST = "chat.example.com";
@@ -67,7 +68,7 @@ async function main(): Promise<void> {
     await browser.send("Page.enable", {}, s);
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: out / width, mobile: false }, s);
     await browser.send("Emulation.setScrollbarsHidden", { hidden: true }, s);
-    await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] }, s);
+    await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: THEME }] }, s);
     await go(s, url);
     return s;
   }
@@ -93,7 +94,7 @@ async function main(): Promise<void> {
   }
   const save = (name: string, data: string) => {
     writeFileSync(join(OUT, name), Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
-    console.log(`Wrote docs/store/images/${name}`);
+    console.log(`Wrote ${name}`);
   };
   const layout = async (width: number, height: number, out: number, html: string) => {
     const s = await open("about:blank", width, height, out);
@@ -109,7 +110,7 @@ async function main(): Promise<void> {
     await sleep(800);
 
     // Turn the site on through the popup, as a user does.
-    const chat = await open(PAGE, 960, 600, 1280);
+    const chat = await open(PAGE, 1088, 680, 1280);
     const popup = await open(`chrome-extension://${id}/popup.html?tabUrl=${encodeURIComponent(MATCH)}`, 352, 400, 704);
     await run(popup, `document.getElementById("enable").click()`);
     await sleep(800);

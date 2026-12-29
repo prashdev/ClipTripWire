@@ -1,6 +1,6 @@
 # ClipTripwire for Chrome (beta)
 
-ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. You choose: cancel, paste anyway, or paste a safer version. A minor finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why.
+ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. The warning says what was found, why it matters and what a safer version would change, with secrets masked. You choose: paste the safer version, cancel, or paste anyway. A minor finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why.
 
 This is a beta. It is not in the Chrome Web Store, so you install it by hand from a [GitHub release](https://github.com/prashdev/ClipTripWire/releases), and it does not update itself. It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
 
