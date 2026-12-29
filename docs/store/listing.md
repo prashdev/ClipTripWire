@@ -29,7 +29,7 @@ WHAT IT CHECKS FOR
 • Hidden text: invisible characters, characters that change the order you read text in, and risky words a web page hid in what you copied.
 
 WHAT HAPPENS WHEN IT FINDS SOMETHING
-The paste stops and a warning opens. It shows the risky part, with secrets masked, and what the safer version would change. You can:
+The paste stops and a warning opens. It shows the risky part, with secrets masked, and what the safer version would change. For hidden text, it compares what you saw with what would be pasted. You can:
 • paste a safer version, for example with the secret removed;
 • cancel;
 • paste it anyway.

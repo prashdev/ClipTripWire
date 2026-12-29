@@ -3,6 +3,7 @@ export { applyRemedy } from "./remedy.ts";
 export { scanHtml, concealedText, visibleText, withoutHidden, HTML_RULE_ID, type HtmlInput, type HtmlResult } from "./html.ts";
 export { maskSpan } from "./mask.ts";
 export { previewAround, previewStart, type PreviewPart } from "./preview.ts";
+export { compareHtml, compareText, keptView, type Comparison, type CopyView, type Unreliable } from "./difference.ts";
 export { showInvisible } from "./show-invisible.ts";
 export { DEFAULT_LIMITS } from "./limits.ts";
 export { CoreError, type ErrorCode } from "./errors.ts";

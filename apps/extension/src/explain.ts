@@ -4,13 +4,36 @@
 // links broken (packages/core/src/preview.ts); they go only into the warning's
 // closed shadow root, never into messages, storage or the popup.
 
-import { HTML_RULE_ID, concealedText, maskSpan, previewAround, previewStart, showInvisible } from "../../../packages/core/src/index.ts";
-import type { Finding, PreviewPart, Severity } from "../../../packages/core/src/index.ts";
+import { HTML_RULE_ID, compareHtml, compareText, concealedText, keptView, maskSpan, previewAround, previewStart } from "../../../packages/core/src/index.ts";
+import type { CopyView, Finding, PreviewPart, Severity, Unreliable } from "../../../packages/core/src/index.ts";
 
 export interface Excerpt {
   label: string;
   parts: PreviewPart[];
+  /** A sentence beside the label, or in place of an excerpt when `parts` is empty. */
+  note?: string;
+  /** More of the same text, behind a control that opens it. */
+  full?: PreviewPart[];
+  /** Characters that `full` still leaves out. */
+  notShown?: number;
 }
+
+/** The paste being explained. Held only for the call. */
+export interface Paste {
+  text: string;
+  /** The formatted version, when hidden text was found in it. */
+  html: string | null;
+  intoPlainField: boolean;
+  /** The text Paste safer version would paste, or null when there is none. */
+  safer: string | null;
+}
+
+/** Said when what was seen and what would be pasted cannot be told apart for certain. */
+export const UNRELIABLE: Record<Unreliable["unreliable"], string> = {
+  versions: "ClipTripwire can't reliably compare what you saw with what would be pasted: the plain and formatted versions of this copy don't match.",
+  styles: "ClipTripwire can't reliably compare what you saw with what would be pasted: this copy doesn't say whether some of its text was visible.",
+  order: "ClipTripwire can't reliably show what you saw: these characters change the order the text is drawn in, and that depends on the app.",
+};
 
 export interface Card {
   title: string;
@@ -69,50 +92,75 @@ export const WHY: Record<string, string> = {
 const RANK: Record<Severity, number> = { high: 3, medium: 2, low: 1, info: 0 };
 
 function saferNote(f: Finding): string | null {
-  if (f.ruleId === HTML_RULE_ID) return "Leaves the hidden words out and pastes plain text, without formatting.";
+  // For hidden text, the comparison shows what is kept, so this only labels it.
+  if (f.ruleId === HTML_RULE_ID) return "Plain text, without the hidden words or any formatting.";
   if (f.redaction) return `Puts ${f.redaction.replacement} in its place.`;
   if (f.remedies.includes("defang")) return "Turns the line into a comment and breaks its links, so it can be read but not run by mistake.";
-  if (f.remedies.includes("clean")) return "Removes the hidden characters.";
+  if (f.remedies.includes("clean")) return "Without the hidden characters.";
   return null;
 }
 
-function excerpts(f: Finding, text: string, html: string | null): Excerpt[] {
-  if (f.ruleId === HTML_RULE_ID) {
-    if (html === null) return [];
-    const { hidden, visible } = concealedText(html, f);
-    return [
-      { label: "Hidden from you", parts: previewStart(hidden, "risk") },
-      { label: "What you could see", parts: previewStart(visible, "text", 120) },
-    ].filter((e) => e.parts.length > 0);
+const section = (label: string, view: CopyView, note?: string): Excerpt => ({
+  label,
+  parts: view.short,
+  ...(note === undefined ? {} : { note }),
+  ...(view.full ? { full: view.full, notShown: view.notShown } : {}),
+});
+
+/** What you saw, what would be pasted, what the safer version keeps. Or, when that cannot be told for certain, a plain statement and what is certain. */
+function comparison(f: Finding, paste: Paste): Excerpt[] {
+  const { text, html, intoPlainField, safer } = paste;
+  const result = f.ruleId === HTML_RULE_ID ? compareHtml({ text, html: html ?? "", intoPlainField }, f) : compareText(text, f);
+  const keeps = (anchor?: string): Excerpt[] => {
+    if (safer === null) return [];
+    const view = keptView(safer, anchor);
+    return [section("What the safer version keeps", view, view.short.length === 0 ? "Nothing: no text is left." : (saferNote(f) ?? undefined))];
+  };
+  if ("unreliable" in result) {
+    const span = f.spans[0];
+    const certain: Excerpt[] =
+      f.ruleId === HTML_RULE_ID
+        ? [{ label: "Hidden words found", parts: previewStart(concealedText(html ?? "", f).hidden, "risk") }]
+        : span
+          ? [{ label: "Hidden characters, by name", parts: previewAround(text, span.start, span.end) }]
+          : [];
+    return [{ label: "No reliable comparison", parts: [], note: UNRELIABLE[result.unreliable] }, ...certain, ...keeps()];
   }
+  return [
+    section("What you saw", result.saw, result.saw.short.length === 0 ? "Nothing: all of this text was hidden." : undefined),
+    section("What would be pasted", result.pasted, f.ruleId === HTML_RULE_ID && !intoPlainField ? "The formatted version, with hidden or added text highlighted." : "Hidden or added text is highlighted."),
+    ...keeps(result.anchor),
+  ];
+}
+
+function excerpts(f: Finding, paste: Paste): Excerpt[] {
+  if (f.category === "hidden-text") return comparison(f, paste);
+  const { text } = paste;
   const span = f.spans[0];
   if (!span) return [];
   const line = `Line ${span.line.toLocaleString("en-GB")}`;
   if (f.sensitive) return [{ label: line, parts: [{ kind: "masked", text: maskSpan(text.slice(span.start, span.end), f.ruleId) }] }];
-  if (f.ruleId === "hidden-text.tag-characters") {
-    const spelt = /^\[tag text: "([\s\S]*)"\]$/.exec(showInvisible(text.slice(span.start, span.end)))?.[1] ?? "";
-    const hidden: Excerpt[] = spelt.trim() === "" ? [] : [{ label: "Hidden from you", parts: previewStart(spelt, "risk") }];
-    return [...hidden, { label: `Where it is: ${line.toLowerCase()}`, parts: previewAround(text, span.start, span.end) }];
-  }
   return [{ label: line, parts: previewAround(text, span.start, span.end) }];
 }
 
-/** One card per kind of finding, the most serious first. `saferOffered` is false when there is no safer version to describe. */
-export function explain(findings: readonly Finding[], text: string, html: string | null, saferOffered: boolean): Card[] {
+/** One card per kind of finding, the most serious first. */
+export function explain(findings: readonly Finding[], paste: Paste): Card[] {
   const groups = new Map<string, Finding[]>();
   for (const f of findings) groups.set(f.ruleId, [...(groups.get(f.ruleId) ?? []), f]);
   const cards: Card[] = [];
   for (const [ruleId, group] of groups) {
     const worst = group.reduce((a, b) => (RANK[b.severity] > RANK[a.severity] ? b : a));
     const shown: Excerpt[] = [];
-    for (const f of group.slice(0, SHOWN)) {
+    // One comparison shows every hidden piece near it, so a second would mostly repeat the first.
+    const count = worst.category === "hidden-text" ? 1 : SHOWN;
+    for (const f of count === 1 ? [worst] : group.slice(0, count)) {
       try {
-        shown.push(...excerpts(f, text, html));
+        shown.push(...excerpts(f, paste));
       } catch {
         // No excerpt that is known to be safe: the finding is still shown without one.
       }
     }
-    const rest = group.length - SHOWN;
+    const rest = group.length - count;
     cards.push({
       title: worst.title,
       severity: worst.severity,
@@ -120,7 +168,7 @@ export function explain(findings: readonly Finding[], text: string, html: string
       why: WHY[ruleId] ?? worst.explanation,
       excerpts: shown,
       more: rest > 0 ? `${rest.toLocaleString("en-GB")} more like this` : null,
-      safer: saferOffered ? saferNote(worst) : null,
+      safer: paste.safer !== null && worst.category !== "hidden-text" ? saferNote(worst) : null,
     });
   }
   return cards.sort((a, b) => RANK[b.severity] - RANK[a.severity]);

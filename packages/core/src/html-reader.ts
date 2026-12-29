@@ -24,6 +24,14 @@ export interface HtmlText {
   regions: HiddenRegion[];
 }
 
+/** What readHtml() met, in order, for showing a copy piece by piece. */
+export type HtmlEvent =
+  | { kind: "seen"; text: string }
+  | { kind: "break"; text: string }
+  | { kind: "hidden"; text: string; region: number }
+  | { kind: "link"; href: string }
+  | { kind: "link-end" };
+
 interface Context {
   hides: Technique | null;
   invisible: boolean;
@@ -78,6 +86,11 @@ function hidingAttributes(tag: string): { style: string; hidden: boolean } {
   return { style: style ?? "", hidden };
 }
 
+function linkTarget(tag: string): string | null {
+  const m = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+  return m ? decode(m[1] ?? m[2] ?? m[3] ?? "").trim() : null;
+}
+
 const near = (a: Rgb, b: Rgb) => a.every((v, i) => Math.abs(v - (b[i] ?? 0)) < 8);
 
 function hiddenAs(c: Context): { technique: Technique; onlyIfRisky: boolean } | null {
@@ -90,7 +103,7 @@ function hiddenAs(c: Context): { technique: Technique; onlyIfRisky: boolean } | 
   return null;
 }
 
-export function readHtml(html: string): HtmlText {
+export function readHtml(html: string, tell?: (event: HtmlEvent) => void): HtmlText {
   let visible = "";
   let hidden = "";
   const regions: HiddenRegion[] = [];
@@ -110,6 +123,7 @@ export function readHtml(html: string): HtmlText {
       last.to = hidden.length;
     } else regions.push({ technique, start, end, from, to: hidden.length, onlyIfRisky });
     joined = true;
+    tell?.({ kind: "hidden", text, region: regions.length - 1 });
   };
   const addText = (start: number, end: number) => {
     if (end <= start) return;
@@ -117,21 +131,28 @@ export function readHtml(html: string): HtmlText {
     const how = hiddenAs(context);
     const blank = text.trim() === "";
     if (how && !blank) addHidden(text, how.technique, how.onlyIfRisky, start, end);
-    else if (how) hidden += joined ? " " : "";
-    else {
+    else if (how) {
+      hidden += joined ? " " : "";
+      if (joined) tell?.({ kind: "hidden", text: " ", region: regions.length - 1 });
+    } else {
       visible += text;
+      tell?.({ kind: "seen", text });
       if (!blank) joined = false;
     }
   };
   const breakLine = (mark: string) => {
     if (hiddenAs(context)) {
       if (joined) hidden += mark;
-    } else if (visible !== "" && !visible.endsWith("\n")) visible += mark;
+    } else if (visible !== "" && !visible.endsWith("\n")) {
+      visible += mark;
+      tell?.({ kind: "break", text: mark });
+    }
   };
   const popTo = (index: number) => {
     while (stack.length > index) {
       const f = stack.pop();
       if (f) open.set(f.name, (open.get(f.name) ?? 1) - 1);
+      if (f?.name === "a") tell?.({ kind: "link-end" });
     }
     context = stack[stack.length - 1]?.context ?? ROOT;
   };
@@ -203,6 +224,7 @@ export function readHtml(html: string): HtmlText {
     if (parents) closeNearest(SAME_AS[name] ?? [name], parents, 50);
     if (VOID.has(name)) continue;
 
+    if (tell && name === "a") tell({ kind: "link", href: linkTarget(html.slice(nameAt + name.length, end)) ?? "" });
     const { style, hidden: attribute } = hidingAttributes(html.slice(nameAt + name.length, end));
     let own = context;
     if (style !== "" || attribute) {

@@ -33,11 +33,12 @@ const CONTEXT = 40;
 const HEAD = 150;
 const TAIL = 60;
 /** How far around the excerpt to look for secrets, so that one is never recognised only in part. */
-const WINDOW = 2000;
+export const WINDOW = 2000;
 const MAX_MATCH = 4000;
 const BUDGET_MS = 250;
 
-interface Edit {
+/** What is drawn in place of part of a text. */
+export interface Edit {
   start: number;
   end: number;
   text: string;
@@ -57,7 +58,11 @@ const BARE_HOST = /(?<![\w./\\@-])(?:[a-z0-9-]{1,63}\.){1,8}[a-z0-9-]{2,63}(?=[/
 /** Drops half of a surrogate pair, left where an excerpt was cut. */
 const whole = (s: string) => s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "");
 
-function findEdits(text: string): Edit[] {
+/**
+ * Everything in `text` that is drawn differently from how it is written.
+ * `already` holds parts known to be secret from another reading of the same text.
+ */
+export function findEdits(text: string, already: readonly Edit[] = []): Edit[] {
   let edits: Edit[] = [];
   /** Keeps edits apart: a larger one swallows a smaller one, and two that cross are both hidden. */
   const add = (edit: Edit) => {
@@ -71,6 +76,7 @@ function findEdits(text: string): Edit[] {
     edits.push(swallows ? edit : { start, end, text: `[hidden, ${characters(text.slice(start, end))}]`, masked: true });
   };
 
+  for (const e of already) add({ ...e });
   const secrets = scan({ text }, { packs: ["secrets"], budgetMs: BUDGET_MS });
   if (secrets.status !== "complete") throw new CoreError("E_INPUT");
   for (const f of secrets.findings) {
@@ -122,16 +128,8 @@ function findEdits(text: string): Edit[] {
   return edits.sort((a, b) => a.start - b.start);
 }
 
-/** Excerpt of `text` around `start`..`end`, on one line, with the match marked as the risk. */
-export function previewAround(text: string, start: number, end: number, context = CONTEXT): PreviewPart[] {
-  if (start < 0 || end > text.length || start >= end) throw new CoreError("E_INPUT");
-  const base = Math.max(0, start - WINDOW);
-  const last = Math.min(end, start + MAX_MATCH);
-  const near = text.slice(base, Math.min(text.length, last + WINDOW));
-  const edits = findEdits(near);
-  const from = start - base;
-  const to = last - base;
-
+/** Draws stretches of `text` in order, with its edits made. */
+export function drawer(text: string, edits: readonly Edit[]) {
   const parts: PreviewPart[] = [];
   const push = (kind: PreviewPart["kind"], piece: string) => {
     if (piece === "") return;
@@ -145,13 +143,27 @@ export function previewAround(text: string, start: number, end: number, context 
     cursor = Math.max(cursor, cut ? cut.end : a);
     for (const e of edits) {
       if (e.end <= cursor || e.start >= b) continue;
-      if (e.start > cursor) push(kind, whole(near.slice(cursor, e.start)));
+      if (e.start > cursor) push(kind, whole(text.slice(cursor, e.start)));
       push(e.masked ? "masked" : kind, e.text);
       cursor = e.end;
     }
-    if (cursor < b) push(kind, whole(near.slice(cursor, b)));
+    if (cursor < b) push(kind, whole(text.slice(cursor, b)));
     cursor = Math.max(cursor, b);
   };
+  return { parts, push, emit };
+}
+
+/** Excerpt of `text` around `start`..`end`, on one line, with the match marked as the risk. */
+export function previewAround(text: string, start: number, end: number, context = CONTEXT): PreviewPart[] {
+  if (start < 0 || end > text.length || start >= end) throw new CoreError("E_INPUT");
+  const base = Math.max(0, start - WINDOW);
+  const last = Math.min(end, start + MAX_MATCH);
+  const near = text.slice(base, Math.min(text.length, last + WINDOW));
+  const edits = findEdits(near);
+  const from = start - base;
+  const to = last - base;
+
+  const { parts, push, emit } = drawer(near, edits);
 
   const lineStart = near.lastIndexOf("\n", from - 1) + 1;
   const nextLine = near.indexOf("\n", to);
