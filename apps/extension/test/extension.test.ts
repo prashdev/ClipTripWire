@@ -613,6 +613,17 @@ describe("build checks", () => {
     assert.deepEqual(checkCode("chrome.runtime.sendMessage({ kind })", "x.js"), []);
   });
 
+  it("ships the popup without the harness's page parameter", () => {
+    const shipped = mkdtempSync(join(tmpdir(), "ctw-ship-"));
+    try {
+      buildExtension(shipped, false);
+      assert.doesNotMatch(readFileSync(join(shipped, "popup.js"), "utf8"), /tabUrl|location\.search/);
+      assert.match(readFileSync(join(dir, "popup.js"), "utf8"), /tabUrl/, "the test build has it");
+    } finally {
+      rmSync(shipped, { recursive: true, force: true });
+    }
+  });
+
   it("passes every shipped script, and no shipped file names clipboardRead or storage.sync", () => {
     for (const name of ["content.js", "popup.js", "options.js", "background.js"]) {
       assert.deepEqual(checkCode(readFileSync(join(dir, name), "utf8"), name), [], name);

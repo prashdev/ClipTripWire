@@ -72,6 +72,7 @@ body.options .brand{margin-bottom:10px}
 .rows li{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:12px 0;border-top:1px solid var(--line)}
 .rows li:last-child{padding-bottom:0}
 .host{font-weight:bold;min-width:0;overflow-wrap:anywhere}
+.no-access{font-weight:normal;font-size:14px;color:var(--alert)}
 .rows label{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:18px;width:100%;cursor:pointer}
 .rows label .muted{display:block;margin-top:3px;font-size:15px}
 .count{margin-left:8px;font:bold 13px/1 "Courier New",monospace;padding:3px 7px;border-radius:6px;background:var(--soft);white-space:nowrap}
