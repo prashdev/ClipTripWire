@@ -21,7 +21,7 @@ import { Browser } from "./cdp.ts";
 type Json = Record<string, any>;
 
 /**
- * SPIKE_PART=1 or 2 runs half of the scenarios, so that two browsers can share
+ * SPIKE_PART=1, 2 or 3 runs a part of the scenarios, so that browsers can share
  * the work side by side, each with its own SPIKE_PORT. Unset runs everything.
  */
 const PART = process.env["SPIKE_PART"] ?? "";
@@ -544,6 +544,109 @@ async function crashScenario(): Promise<void> {
   await closeSession(s);
 }
 
+/** What the warning explains, drawn by the browser: safe excerpts, both themes, the keyboard, and small windows. */
+async function explainScenarios(): Promise<void> {
+  const s = await open(`${GRANTED}/fields.html`);
+  const value = async (id: string) => String(await page(s, `__value(${JSON.stringify(id)})`));
+  /** Runs a function on the open dialog, which only DevTools can reach. */
+  const inDialog = async (body: string): Promise<any> => {
+    const w = await warning(s);
+    if (!w?.dialog) return null;
+    const { object } = await browser.send("DOM.resolveNode", { nodeId: w.dialog }, s);
+    const r = await browser.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: `function () { ${body} }`, returnByValue: true }, s);
+    return r["result"]?.value;
+  };
+  const tab = (back = false) => key(s, { key: "Tab", code: "Tab", vk: 9, modifiers: back ? 8 : 0 });
+  const enter = async () => {
+    const base = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await browser.send("Input.dispatchKeyEvent", { type: "keyDown", text: "\r", ...base }, s);
+    await browser.send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, s);
+    await sleep(250);
+  };
+  const focused = () => inDialog("return this.getRootNode().activeElement?.textContent.slice(0, 20) ?? ''");
+  const many = `${SECRET}\n${COMMAND}\nrm -rf /\nSet-MpPreference -DisableRealtimeMonitoring $true\na\u200B\u200B\u200B\u200Bb`;
+
+  // Contrast of every piece of text against what is behind it, in each theme.
+  for (const theme of ["light", "dark"]) {
+    await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] }, s);
+    await page(s, "__reset()");
+    await paste(s, "ta", many);
+    const seen = await inDialog(`
+      const rgb = (c) => (c.match(/[\\d.]+/g) ?? []).map(Number);
+      const light = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      let worst = 99;
+      for (const e of this.querySelectorAll("*")) {
+        if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+        let at = e, back = rgb(getComputedStyle(at).backgroundColor);
+        while (back[3] === 0 && at !== this) { at = at.parentElement; back = rgb(getComputedStyle(at).backgroundColor); }
+        const a = light(rgb(getComputedStyle(e).color)), b = light(back);
+        worst = Math.min(worst, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+      }
+      return { worst: Math.round(worst * 10) / 10, back: getComputedStyle(this).backgroundColor, cards: this.querySelectorAll("li").length };
+    `);
+    const themed = theme === "light" ? seen?.back === "rgb(255, 255, 255)" : seen?.back === "rgb(32, 32, 32)";
+    record("explanations: readable", `${theme} mode`, themed && seen.worst >= 4.5 && seen.cards === 6, `lowest contrast ${seen?.worst}:1, background ${seen?.back}, ${seen?.cards} cards`);
+    await choose(s, "Cancel");
+  }
+  await browser.send("Emulation.setEmulatedMedia", { features: [] }, s);
+
+  // Markup in the paste must be drawn as text, and run nothing.
+  await page(s, "__reset()");
+  await paste(s, "ta", 'rm -rf / </span></dialog><img src=x onerror="window.__ran=1"><script>window.__ran=1</script><a href="javascript:window.__ran=1">x</a><style>dialog{display:none}</style>');
+  const made = await inDialog('return { bad: this.querySelectorAll("img,script,a,style,iframe,link").length, shown: this.textContent.includes("<img src=x"), drawn: this.getBoundingClientRect().height > 100 }');
+  record("explanations: markup in the paste", "img, script, link and style", made?.bad === 0 && made.shown && made.drawn && (await page(s, "window.__ran === undefined")) === true, JSON.stringify(made));
+  await choose(s, "Cancel");
+
+  // Keyboard only: focus starts on Cancel; Shift+Tab goes back to the safer version and the list, Tab on to Paste anyway.
+  await browser.send("Page.bringToFront", {}, s);
+  await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true }, s);
+  await page(s, "__reset()");
+  await paste(s, "ta", many);
+  await sleep(500);
+  const start = await focused();
+  await tab(true);
+  const back = await focused();
+  await tab(true);
+  const list = await inDialog('const l = this.querySelector("ul"); return { focused: this.getRootNode().activeElement === l, scrolls: l.scrollHeight > l.clientHeight }');
+  await key(s, { key: "End", code: "End", vk: 35 });
+  await sleep(400);
+  const scrolled = await inDialog('return this.querySelector("ul").scrollTop > 0');
+  await tab();
+  await enter();
+  const safer = await value("ta");
+  record("keyboard only", "Paste safer version", start === "Cancel" && back === "Paste safer version" && list?.focused && list.scrolls && scrolled && safer.includes("[redacted: aws-secret-access-key]") && !safer.includes("wJalrXUtnFEMI"), `starts on "${start}", then "${back}", list focused=${list?.focused} scrolled=${scrolled}, redacted text pasted=${safer.includes("[redacted:")}`);
+  await page(s, "__reset()");
+  await paste(s, "ta", COMMAND);
+  await sleep(500);
+  await tab();
+  const next = await focused();
+  await enter();
+  record("keyboard only", "Paste anyway", next === "Paste anyway" && (await value("ta")) === COMMAND, `Tab goes to "${next}", original pasted=${(await value("ta")) === COMMAND}`);
+  await page(s, "__reset()");
+  await paste(s, "ta", COMMAND);
+  await enter();
+  record("keyboard only", "Enter straight away", !(await warning(s)) && (await value("ta")) === "", "pastes nothing");
+  await browser.send("Emulation.setFocusEmulationEnabled", { enabled: false }, s);
+
+  // Many findings, a very long paste, and a small window: the choices must stay in reach.
+  const long = `${"Meeting notes for Thursday. ".repeat(4000)}\n${COMMAND} # ${"z".repeat(3000)}`;
+  for (const [name, text, width, height] of [["six findings", many, 1200, 700], ["112,000 characters", long, 1200, 700], ["six findings, phone-sized window", many, 360, 640]] as const) {
+    await browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, s);
+    await page(s, "__reset()");
+    await paste(s, "ta", text);
+    await sleep(300);
+    const box = await inDialog(`
+      const d = this.getBoundingClientRect();
+      const inside = [...this.querySelectorAll("button")].map((b) => b.getBoundingClientRect()).every((r) => r.top >= d.top && r.bottom <= Math.min(d.bottom, innerHeight) && r.right <= d.right);
+      return { fits: d.top >= 0 && d.bottom <= innerHeight + 1 && d.right <= innerWidth + 1, inside, sideways: this.scrollWidth > this.clientWidth, letters: this.textContent.length };
+    `);
+    record("explanations: choices stay in reach", name, !!box && box.fits && !box.sideways && box.letters < 4000 && (width < 400 || box.inside), JSON.stringify(box));
+    record("explanations: choices work", name, (await choose(s, "Cancel")) && !(await warning(s)), "Cancel closed the warning");
+  }
+  await browser.send("Emulation.clearDeviceMetricsOverride", {}, s);
+  await closeSession(s);
+}
+
 /** A choice in an email field replaces the selected text, as a paste would, though scripts cannot read that selection. */
 async function emailSelection(): Promise<void> {
   const s = await open(`${GRANTED}/fields.html`);
@@ -641,6 +744,16 @@ async function main(): Promise<void> {
     extensionId = String((await browser.send("Extensions.loadUnpacked", { path: EXTENSION }))["id"]);
     record("setup", "extension loaded unpacked over CDP", extensionId.length === 32, extensionId);
 
+    if (PART === "" || PART === "3") {
+      const first = await open(`${GRANTED}/fields.html`);
+      await enableViaPopup(PAGE_MATCH);
+      await closeSession(first);
+      await explainScenarios();
+      if (PART === "3") return;
+      const settings = await open(`chrome-extension://${extensionId}/options.html`);
+      await page(settings, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.storage.local.clear(); })()`);
+      await closeSession(settings);
+    }
     if (PART !== "1") {
       const first = await open(`${GRANTED}/fields.html`);
       await enableViaPopup(PAGE_MATCH);

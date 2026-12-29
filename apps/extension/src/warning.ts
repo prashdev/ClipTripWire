@@ -1,7 +1,10 @@
 // The paste warning, drawn in a closed shadow root (architecture 7.4) and
 // shown as a modal <dialog>, which puts it in the browser's top layer above
-// anything the page draws. It holds no clip text: only how many checks fired,
-// their titles, severities and rule IDs. Everything is set with textContent.
+// anything the page draws. For each kind of finding it shows the title, the
+// severity, why it matters, a short excerpt and what the safer version does.
+// The excerpts are clip text with secrets masked and links broken (explain.ts).
+// Everything is set with textContent, so nothing in a paste can become markup,
+// and none of it leaves this closed shadow root.
 //
 // Screen readers: the dialog is an alertdialog named by its heading and
 // described by its summary, and focus moves to Cancel when it opens, so the
@@ -13,12 +16,14 @@
 // (IntersectionObserver with trackVisibility), and a click that would paste
 // counts only once the dialog has been clear for SETTLE_MS. Cancel always works.
 
-import type { Finding } from "../../../packages/core/src/index.ts";
+import type { Card, Excerpt } from "./explain.ts";
 
 export type Choice = "cancel" | "anyway" | "safer";
 
 export interface WarningOptions {
-  findings: readonly Finding[];
+  /** How many checks fired. Several can share one card. */
+  count: number;
+  cards: readonly Card[];
   /** Said above the findings, e.g. that only part of the clip was checked. */
   note: string | null;
   /** Label for the safer button, or null when there is no safer version. */
@@ -44,31 +49,45 @@ const STALL_MS = 250;
 // see-through warning as one the page has hidden.
 const CSS = `
 :host{all:initial}
-dialog{color-scheme:light;--card:#fff;--soft:#f2f2f2;--ink:#171717;--on-ink:#fff;--hover:#333;--muted:#525252;--line:#cdcdcd;--shadow:#171717;--alert:#c61624;--on-alert:#fff;
-  box-sizing:border-box;width:32rem;max-width:calc(100vw - 2rem);padding:22px 24px 18px;border:1px solid var(--ink);border-radius:18px;background:var(--card);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif;box-shadow:5px 6px var(--shadow)}
-@media (prefers-color-scheme:dark){dialog{color-scheme:dark;--card:#202020;--soft:#333;--ink:#fafafa;--on-ink:#171717;--hover:#d6d6d6;--muted:#bdbdbd;--line:#4a4a4a;--shadow:#4a4a4a;--alert:#ff7a82;--on-alert:#171717}}
+dialog{color-scheme:light;--card:#fff;--soft:#f2f2f2;--ink:#171717;--on-ink:#fff;--hover:#333;--muted:#525252;--line:#cdcdcd;--shadow:#171717;--alert:#c61624;--on-alert:#fff;--risk:#ffd9dc;
+  box-sizing:border-box;width:36rem;max-width:calc(100vw - 2rem);padding:22px 24px 18px;border:1px solid var(--ink);border-radius:18px;background:var(--card);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif;box-shadow:5px 6px var(--shadow)}
+@media (prefers-color-scheme:dark){dialog{color-scheme:dark;--card:#202020;--soft:#333;--ink:#fafafa;--on-ink:#171717;--hover:#d6d6d6;--muted:#bdbdbd;--line:#4a4a4a;--shadow:#4a4a4a;--alert:#ff7a82;--on-alert:#171717;--risk:#6d1f27}}
 dialog::backdrop{background:rgba(23,23,23,.5)}
 .head{display:flex;align-items:center;gap:12px}
 .alert-mark{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--alert);color:var(--on-alert)}
 .mark{--bar:linear-gradient(currentColor,currentColor);width:14px;height:14px;background:var(--bar) 0 0/14px 2px,var(--bar) 0 100%/14px 2px,var(--bar) 3px 0/3px 14px,var(--bar) 8px 0/3px 14px;background-repeat:no-repeat}
 h2{margin:0;font:bold 22px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.035em}
-p{margin:12px 0 0;color:var(--muted)}
-ul{max-height:max(9rem,calc(100vh - 25rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none}
-li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
-strong{font-size:15px;line-height:1.35}
+p{margin:10px 0 0;color:var(--muted)}
+.cards{max-height:max(9rem,calc(100vh - 23.75rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--line)}
+.cards:focus-visible{outline:3px solid var(--alert);outline-offset:2px}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 0 14px;border-top:1px solid var(--line)}
+li>*{grid-column:1/-1}
+li>strong{grid-column:1;font-size:16px;line-height:1.35}
+li>.sev{grid-column:2}
+li p{margin:0;line-height:1.4}
+.excerpt{margin-top:5px}
+.label{display:block;margin-bottom:3px;font-size:12px;font-weight:bold;color:var(--muted)}
+.clip{display:block;max-height:7.2em;overflow:auto;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font:13px/1.5 "Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.clip mark{background:var(--risk);color:var(--ink);font-weight:bold;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 2px}
+.clip .masked{color:var(--muted);border-bottom:1px dashed var(--muted)}
+.change{margin-top:5px;color:var(--ink)}
+.change b,.what b{font-weight:bold}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
 .sev.high{background:var(--alert);color:var(--on-alert)}
 .sev.medium{background:var(--ink);color:var(--on-ink)}
-code{grid-column:1/-1;font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
-.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
-button{font:bold 14px/1.35 Arial,Helvetica,sans-serif;min-height:42px;padding:10px 15px;border-radius:9px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+li>code{font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
+.buttons{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:9px 14px;margin-top:14px}
+.what{margin:0;font-size:14px;line-height:1.35}
+@media (max-width:30rem){dialog{padding:18px 16px 14px}.buttons{grid-template-columns:1fr;gap:4px}.what{margin-bottom:6px}}
+button{font:bold 14px/1.35 Arial,Helvetica,sans-serif;min-height:40px;padding:9px 15px;border-radius:9px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 button:hover{background:var(--soft)}
 button.primary{background:var(--ink);color:var(--on-ink)}
 button.primary:hover{background:var(--hover)}
-button.link{border-color:transparent;padding:10px 8px;text-decoration:underline;text-underline-offset:4px}
+button.link{border-color:transparent;padding:10px 8px;justify-self:start;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
 .blocked:empty{display:none}
-.small{font-size:13px;padding-top:12px;border-top:1px solid var(--line)}
+.small{font-size:13px;padding-top:10px;border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:no-preference){
   @keyframes arrive{from{transform:translateY(9px)}}
   dialog{animation:arrive .25s cubic-bezier(.2,.75,.2,1)}
@@ -76,7 +95,7 @@ button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
 }
 @media (forced-colors:active){
   .mark{forced-color-adjust:none;color:CanvasText}
-  .alert-mark,.sev{border:1px solid CanvasText}
+  .alert-mark,.sev,.clip{border:1px solid CanvasText}
 }
 `;
 
@@ -85,6 +104,33 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, clas
   if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
   return node;
+}
+
+/** An excerpt as text nodes: the risky part in <mark>, and what is not shown set apart. Never markup. */
+function excerptView(excerpt: Excerpt): HTMLElement {
+  const box = make("div", undefined, "excerpt");
+  const clip = make("span", undefined, "clip");
+  for (const part of excerpt.parts) {
+    clip.append(part.kind === "risk" ? make("mark", part.text) : make("span", part.text, part.kind === "masked" ? "masked" : undefined));
+  }
+  box.append(make("span", excerpt.label, "label"), clip);
+  return box;
+}
+
+function cardView(card: Card): HTMLElement {
+  const item = make("li");
+  const severity = make("span", undefined, `sev ${card.severity}`);
+  severity.append(make("span", "Severity: ", "sr"), make("span", card.severity));
+  item.append(make("strong", card.title), severity, make("p", card.why));
+  for (const excerpt of card.excerpts) item.append(excerptView(excerpt));
+  if (card.more) item.append(make("p", card.more));
+  if (card.safer) {
+    const change = make("p", undefined, "change");
+    change.append(make("b", "Safer version: "), make("span", card.safer));
+    item.append(change);
+  }
+  item.append(make("code", card.ruleId));
+  return item;
 }
 
 function randomTag(): string {
@@ -113,7 +159,7 @@ export function showWarning(options: WarningOptions): WarningHandle {
   dialog.setAttribute("aria-labelledby", "ctw-title");
   dialog.setAttribute("aria-describedby", "ctw-summary");
 
-  const count = options.findings.length;
+  const count = options.count;
   const title = make("h2", "ClipTripwire paused this paste");
   title.id = "ctw-title";
   const lead = make("p", summary(count));
@@ -126,28 +172,32 @@ export function showWarning(options: WarningOptions): WarningHandle {
   dialog.append(head, lead);
   if (options.note) dialog.append(make("p", options.note));
 
-  if (count > 0) {
-    const list = make("ul");
-    list.setAttribute("aria-label", "Checks that fired");
-    for (const f of options.findings) {
-      const item = make("li");
-      item.append(make("strong", f.title), make("span", f.severity, `sev ${f.severity}`), make("code", f.ruleId));
-      list.append(item);
-    }
+  const list = make("ul", undefined, "cards");
+  list.setAttribute("aria-label", "Checks that fired");
+  if (options.cards.length > 0) {
+    list.append(...options.cards.map(cardView));
     dialog.append(list);
   }
 
   const buttons = make("div", undefined, "buttons");
   // In the website's order: the safer version first, pasting anyway last and
   // quietest. Focus still starts on Cancel, so a stray Enter pastes nothing.
-  const safer = options.safer ? make("button", options.safer, "primary") : null;
+  // Each says beside it what it will do.
+  const safer = options.safer ? make("button", "Paste safer version", "primary") : null;
   const cancel = make("button", "Cancel", safer ? undefined : "primary");
   const anyway = make("button", "Paste anyway", "link");
-  if (safer) buttons.append(safer);
-  buttons.append(cancel, anyway);
+  const row = (button: HTMLButtonElement, id: string, does: string) => {
+    const what = make("p", does, "what");
+    what.id = id;
+    button.setAttribute("aria-describedby", id);
+    buttons.append(button, what);
+  };
+  if (safer) row(safer, "ctw-does-safer", "Pastes the text with the changes above.");
+  row(cancel, "ctw-does-cancel", "Pastes nothing. Your clipboard stays as it is.");
+  row(anyway, "ctw-does-anyway", "Pastes the original text, with nothing changed.");
   for (const b of [cancel, anyway, safer]) if (b) b.type = "button";
   dialog.append(buttons);
-  dialog.append(make("p", "The page has not received this paste. It receives only what you choose to paste. Escape cancels.", "small"));
+  dialog.append(make("p", "The page has not received this paste. Escape cancels.", "small"));
 
   const blocked = make("p", undefined, "blocked");
   blocked.setAttribute("role", "status");
@@ -207,6 +257,8 @@ export function showWarning(options: WarningOptions): WarningHandle {
   root.append(style, dialog);
   document.documentElement.append(host);
   dialog.showModal();
+  // A list that scrolls must be reachable with the keyboard alone.
+  if (list.scrollHeight > list.clientHeight) list.tabIndex = 0;
   cancel.focus();
   observer.observe(dialog);
   requestAnimationFrame(tick);

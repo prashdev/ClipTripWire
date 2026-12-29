@@ -84,7 +84,7 @@ Released in beta 4. A review before the Chrome Web Store found four bugs in beta
 
 **Checked by hand** in ordinary Chrome on Windows on 2026-12-29, all passed: the three buttons on `fields.html` and in ChatGPT, **Paste anyway** in the email field, and an ordinary sentence pasted without a warning. The other fixes were tested by the harness only.
 
-`SPIKE_PART=1` and `SPIKE_PART=2`, each with its own `SPIKE_PORT`, run the harness as two halves side by side.
+`SPIKE_PART=1`, `2` and `3`, each with its own `SPIKE_PORT`, run the harness in three parts side by side.
 
 ## Manual Chrome checklist (before merging or publishing)
 

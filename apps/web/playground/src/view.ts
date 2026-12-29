@@ -8,8 +8,11 @@
 //   clip text, and sensitive matches are masked unless the user reveals them.
 
 import { DEFAULT_LIMITS } from "../../../../packages/core/src/limits.ts";
+import { maskSpan } from "../../../../packages/core/src/mask.ts";
 import { showInvisible } from "../../../../packages/core/src/show-invisible.ts";
 import type { Finding, ScanResult, Severity } from "../../../../packages/core/src/index.ts";
+
+export { maskSpan };
 
 /** Hard stop for one scan in the worker (architecture section 9). */
 export const TIMEOUT_MS = 250;
@@ -43,16 +46,6 @@ export function findingViews(findings: readonly Finding[]): FindingView[] {
       where: span ? `Line ${n(span.line)}, column ${n(span.column)}` : "",
     };
   });
-}
-
-/**
- * The rule's short name and the length, e.g. `[aws-secret-access-key, 40 characters]`.
- * No character of the secret is shown, so a masked highlight is safe on a
- * shared screen. The length counts characters, not UTF-16 units.
- */
-export function maskSpan(value: string, ruleId: string): string {
-  const name = ruleId.slice(ruleId.indexOf(".") + 1);
-  return `[${name}, ${plural(Array.from(value).length, "character", "characters")}]`;
 }
 
 export type Segment =
