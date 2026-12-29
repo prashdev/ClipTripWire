@@ -3,7 +3,7 @@
 
 import { rulePacks } from "../../../packages/core/src/index.ts";
 import { PACKS_KEY, enabledPackIds } from "./settings.ts";
-import { SITES_KEY, hostOf, scriptId, storedSites } from "./sites.ts";
+import { SITES_KEY, scriptId, siteName, storedSites } from "./sites.ts";
 
 const PACK_NAMES: Record<string, { name: string; about: string }> = {
   secrets: { name: "Secrets", about: "API keys, tokens, private keys and passwords" },
@@ -24,11 +24,11 @@ async function drawSites(): Promise<void> {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.className = "host";
-    name.textContent = hostOf(pattern);
+    name.textContent = siteName(pattern);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
-    remove.setAttribute("aria-label", `Remove ${hostOf(pattern)}`);
+    remove.setAttribute("aria-label", `Remove ${siteName(pattern)}`);
     remove.addEventListener("click", () => void removeSite(pattern));
     item.append(name, remove);
     sitesList.append(item);
@@ -40,8 +40,8 @@ async function removeSite(pattern: string): Promise<void> {
   const removed = await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
   await chrome.storage.local.set({ [SITES_KEY]: (await storedSites()).filter((p) => p !== pattern) });
   status.textContent = removed
-    ? `Removed ${hostOf(pattern)} and its site access. Pages already open keep checking until they reload.`
-    : `Removed ${hostOf(pattern)}. Pages already open keep checking until they reload.`;
+    ? `Removed ${siteName(pattern)} and its site access. Pages already open keep checking until they reload.`
+    : `Removed ${siteName(pattern)}. Pages already open keep checking until they reload.`;
   await drawSites();
 }
 

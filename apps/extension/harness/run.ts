@@ -20,6 +20,12 @@ import { Browser } from "./cdp.ts";
 
 type Json = Record<string, any>;
 
+/**
+ * SPIKE_PART=1 or 2 runs half of the scenarios, so that two browsers can share
+ * the work side by side, each with its own SPIKE_PORT. Unset runs everything.
+ */
+const PART = process.env["SPIKE_PART"] ?? "";
+
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const EXTENSION = join(ROOT, "dist", "extension-test");
 const PAGES = join(import.meta.dirname, "pages");
@@ -225,6 +231,7 @@ async function choose(sessionId: string, label: string): Promise<boolean> {
   const w = await warning(sessionId);
   const id = w ? [...w.buttons].find(([text]) => text.startsWith(label))?.[1] : undefined;
   if (id === undefined) return false;
+  if (label !== "Cancel") await sleep(300); // a paste click counts only once the warning has been in plain view
   await click(sessionId, id);
   return true;
 }
@@ -280,6 +287,16 @@ async function badge(popup: string, pageMatch: string): Promise<string> {
   );
 }
 
+/** The badge once it reads `expected`, or whatever it still reads after 3 seconds. The badge goes through the background worker, which can be slow to wake. */
+async function settledBadge(popup: string, pageMatch: string, expected: string): Promise<string> {
+  let mark = await badge(popup, pageMatch);
+  for (let i = 0; i < 60 && mark !== expected; i++) {
+    await sleep(50);
+    mark = await badge(popup, pageMatch);
+  }
+  return mark;
+}
+
 /** chrome.storage.local, read from inside one of the extension's own pages. */
 async function extensionStorage(extensionPage: string): Promise<string> {
   return JSON.stringify(await page(extensionPage, `chrome.storage.local.get(null)`));
@@ -296,9 +313,10 @@ async function enableViaPopup(pageMatch: string): Promise<PopupView> {
 
 // ---- scenarios -------------------------------------------------------------------
 
-const FIELDS = ["in", "ta", "ce", "shadow-in", "chat", "code", "fw"] as const;
+const FIELDS = ["in", "em", "ta", "ce", "shadow-in", "chat", "code", "fw"] as const;
 const LABEL: Record<string, string> = {
   in: "input",
+  em: "email field",
   ta: "textarea",
   ce: "contenteditable",
   "shadow-in": "input in open shadow root",
@@ -411,7 +429,7 @@ async function htmlScenarios(s: string): Promise<void> {
   await pasteInto("ce");
   w = await warning(s);
   const pop = await openPopup(PAGE_MATCH);
-  const mark = await badge(pop, PAGE_MATCH);
+  const mark = await settledBadge(pop, PAGE_MATCH, "·");
   const told = await page(pop, `!document.getElementById("noticed").hidden && document.getElementById("noticed-findings").textContent.includes("Text hidden from view")`);
   record("hidden HTML: harmless sentence", "low: badge only", !w && (await value("ce")).includes(seen) && mark === "·" && told === true, `paused=${!!w} pasted=${(await value("ce")).includes(seen)} badge="${mark}" popup explains=${told}`);
 
@@ -419,7 +437,7 @@ async function htmlScenarios(s: string): Promise<void> {
   await paste(s, "ta", "const api\u200BKey = 1;");
   w = await warning(s);
   await browser.send("Page.bringToFront", {}, pop);
-  const lowMark = await badge(pop, PAGE_MATCH);
+  const lowMark = await settledBadge(pop, PAGE_MATCH, "·");
   record("severity: low finding", "stray invisible character", !w && (await value("ta")) === "const api\u200BKey = 1;" && lowMark === "·", `paused=${!!w} badge="${lowMark}"`);
   await browser.send("Page.bringToFront", {}, s);
   await page(s, "__reset()");
@@ -459,10 +477,136 @@ async function handCheckPage(): Promise<void> {
     const paused = !!(await warning(s));
     if (paused) await choose(s, "Paste safer version");
     const said = String(await page(s, `document.getElementById("result-${sample.id}").textContent`));
-    const mark = await badge(pop, match);
+    const mark = await settledBadge(pop, match, sample.dot ? "·" : "");
     record("hand-check page", sample.id, said.startsWith("As expected") && paused === sample.paused && mark === (sample.dot ? "·" : ""), `paused=${paused} badge="${mark}" page says "${said}"`);
   }
   await closeSession(pop);
+  await closeSession(s);
+}
+
+/** A page draws over the warning in the top layer and lets clicks fall through. */
+async function coverScenarios(): Promise<void> {
+  const cover = (css: string) => `(() => { const d = document.createElement("div"); d.popover = "manual"; d.id = "cover"; d.textContent = "Click here to continue"; d.style.cssText = "position:fixed;margin:0;border:0;background:#fff;pointer-events:none;${css}"; document.body.append(d); d.showPopover(); })()`;
+  const whole = "inset:0;width:100vw;height:100vh";
+  const s = await open(`${GRANTED}/fields.html`);
+  const value = async () => String(await page(s, `__value("ta")`));
+  for (const [name, css] of [["whole page", whole], ["only the title", "inset:auto;left:0;top:0;width:100vw;height:45vh"]] as const) {
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET);
+    await page(s, cover(css));
+    await sleep(1500);
+    await choose(s, "Paste anyway");
+    const w = await warning(s);
+    const said = w ? textOf(w.host).includes("is covering this warning") : false;
+    const pop = await openPopup(PAGE_MATCH);
+    const mark = await badge(pop, PAGE_MATCH);
+    const view = await popupView(pop);
+    record("page covers the warning in the top layer", name, !!w && said && (await value()) === "" && mark === "!" && view.paused, `click ignored=${!!w} warning says why=${said} nothing inserted=${(await value()) === ""} badge="${mark}" popup offers the choice=${view.paused}`);
+    await browser.send("Page.bringToFront", {}, s);
+    await page(s, `document.getElementById("cover").remove()`);
+    await sleep(900);
+    const chose = await choose(s, "Paste safer version");
+    record("cover removed", name, chose && (await value()).includes("[redacted:"), `warning works again=${(await value()).includes("[redacted:")}`);
+    await closeSession(pop);
+  }
+
+  // The page draws its cover, then stalls so that the browser cannot report it, and removes it on the first press.
+  await page(s, "__reset()");
+  await paste(s, "ta", SECRET);
+  await sleep(600);
+  await page(s, `addEventListener("pointerdown", () => document.getElementById("cover")?.remove(), true)`);
+  const w = await warning(s);
+  const button = w ? [...w.buttons].find(([t]) => t === "Paste anyway")?.[1] : undefined;
+  const { model } = await browser.send("DOM.getBoxModel", { nodeId: button ?? 0 }, s);
+  const q = model.content as number[];
+  const at = { x: ((q[0] ?? 0) + (q[4] ?? 0)) / 2, y: ((q[1] ?? 0) + (q[5] ?? 0)) / 2, button: "left", clickCount: 1 };
+  await page(s, `requestAnimationFrame(() => { ${cover(whole)}; requestAnimationFrame(() => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 1500); })); })`);
+  await sleep(700);
+  await Promise.all(["mousePressed", "mouseReleased"].map((type) => browser.send("Input.dispatchMouseEvent", { type, ...at }, s)));
+  await sleep(1200);
+  record("page covers the warning, then stalls", "click during the stall", !!(await warning(s)) && (await value()) === "", `click ignored=${!!(await warning(s))} nothing inserted=${(await value()) === ""}`);
+  await choose(s, "Cancel");
+  await closeSession(s);
+}
+
+/** A choice in an email field replaces the selected text, as a paste would, though scripts cannot read that selection. */
+async function emailSelection(): Promise<void> {
+  const s = await open(`${GRANTED}/fields.html`);
+  await copy(s, COMMAND);
+  await page(s, `(() => { const e = document.getElementById("em"); e.value = "old@example.com"; e.focus(); e.select(); })()`);
+  await pasteKey(s);
+  await sleep(250);
+  await choose(s, "Paste anyway");
+  const value = String(await page(s, `__value("em")`));
+  record("email field: selected text replaced", "Paste anyway", value === COMMAND, `field holds ${JSON.stringify(value)}`);
+  await closeSession(s);
+}
+
+/** A page hides the warning of a paste in a frame: the popup must find it there. */
+async function frameFallback(): Promise<void> {
+  const match = "http://granted.test/frames.html*";
+  const s = await open(`${GRANTED}/frames.html`);
+  await sleep(300);
+  await copy(s, SECRET);
+  await page(s, `(() => { const f = document.getElementById("same"); f.focus(); f.contentDocument.getElementById("ta").focus(); })()`);
+  await pasteKey(s);
+  await sleep(300);
+  const shown = !!(await warning(s));
+  await page(s, `[...__frameDoc("same").documentElement.children].find((e) => e.localName.startsWith("ctw-")).style.cssText = "display:none"`);
+  await sleep(1500);
+  const pop = await openPopup(match);
+  const view = await popupView(pop);
+  const mark = await badge(pop, match);
+  record("fallback: warning hidden in a frame", "badge and popup", shown && mark === "!" && view.paused && view.buttons.includes("choose-safer"), `warning=${shown} badge="${mark}" popup offers the choice=${view.paused}`);
+  await clickSelector(pop, "#choose-safer");
+  await browser.send("Page.bringToFront", {}, s);
+  await sleep(600);
+  const value = String(await page(s, `__frameDoc("same").getElementById("ta").value`));
+  record("fallback: choose in the popup for a frame", "Paste safer version", value.includes("[redacted: aws-secret-access-key]") && !value.includes("wJalrXUtnFEMI"), `inserted safer version=${value.includes("[redacted:")}`);
+  await closeSession(pop);
+  await closeSession(s);
+}
+
+/** http and https are separate sites. There is no https server here, so its registration is written as the popup would. */
+async function schemeScenarios(): Promise<void> {
+  const HTTPS = "https://granted.test/*";
+  const HTTP = "http://granted.test/*";
+  const ids = (p: string) => page(p, `chrome.scripting.getRegisteredContentScripts().then((x) => x.map((y) => y.id).sort())`) as Promise<string[]>;
+  const script = (id: string) => `{ id: ${JSON.stringify(id)}, matches: [${JSON.stringify(HTTPS)}], js: ["content.js"], runAt: "document_start" }`;
+  const s = await open(`${GRANTED}/fields.html`);
+  const set = await open(`chrome-extension://${extensionId}/options.html`);
+  await page(set, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.scripting.registerContentScripts([${script(`site-${HTTPS}`)}]); await chrome.storage.local.set({ sites: [${JSON.stringify(HTTPS)}] }); })()`);
+  await reload(s);
+  let pop = await openPopup(PAGE_MATCH);
+  let view = await popupView(pop);
+  record("https on, http page", "popup before turning on", view.state === "Pastes on this site are not checked." && view.buttons.includes("enable"), `"${view.state}"`);
+  await closeSession(pop);
+  await enableViaPopup(PAGE_MATCH);
+  await reload(s);
+  await paste(s, "ta", SECRET);
+  const w = await warning(s);
+  if (w) await choose(s, "Cancel");
+  const both = await ids(set);
+  record("https on, then http turned on", "secret paste", !!w && both.length === 2, `warning=${!!w} registered=${both.join(", ")}`);
+  pop = await openPopup(PAGE_MATCH);
+  await clickSelector(pop, "#disable");
+  await sleep(500);
+  const left = await ids(set);
+  record("http turned off", "https stays on", JSON.stringify(left) === JSON.stringify([`site-${HTTPS}`]), `registered=${left.join(", ")}`);
+  await closeSession(pop);
+
+  // An update from beta 3, whose registration ID left out the scheme.
+  await page(set, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.scripting.registerContentScripts([${script("site-granted.test")}]); await chrome.storage.local.set({ sites: [${JSON.stringify(HTTP)}] }); })()`);
+  await closeSession(set);
+  await browser.send("Extensions.loadUnpacked", { path: EXTENSION });
+  await sleep(1000);
+  const after = await open(`chrome-extension://${extensionId}/options.html`);
+  const moved = await ids(after);
+  record("update from beta 3", "old registration replaced", JSON.stringify(moved) === JSON.stringify([`site-${HTTP}`]), `registered=${moved.join(", ")}`);
+  await closeSession(after);
+  await reload(s);
+  view = await enableViaPopup(PAGE_MATCH);
+  record("update from beta 3", "popup after reload", view.state === "Checking pastes on this site.", `"${view.state}"`);
   await closeSession(s);
 }
 
@@ -476,6 +620,28 @@ async function main(): Promise<void> {
     record("setup", "browser", true, String(version["product"]));
     extensionId = String((await browser.send("Extensions.loadUnpacked", { path: EXTENSION }))["id"]);
     record("setup", "extension loaded unpacked over CDP", extensionId.length === 32, extensionId);
+
+    if (PART !== "1") {
+      const first = await open(`${GRANTED}/fields.html`);
+      await enableViaPopup(PAGE_MATCH);
+      await closeSession(first);
+      await handCheckPage();
+      await coverScenarios();
+      await emailSelection();
+      await frameFallback();
+      await schemeScenarios();
+      // Back to a site that is not turned on, for the rest.
+      const settings = await open(`chrome-extension://${extensionId}/options.html`);
+      await page(settings, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.storage.local.clear(); })()`);
+      await closeSession(settings);
+    }
+    if (PART === "2") {
+      const own = await open(`${GRANTED}/fields.html`);
+      await enableViaPopup(PAGE_MATCH);
+      await reload(own);
+      await fieldScenarios(own, "granted.test, after reload");
+      return;
+    }
 
     // Before turning it on: the page is not protected.
     let s = await open(`${GRANTED}/fields.html`);
@@ -554,7 +720,7 @@ async function main(): Promise<void> {
     view = await popupView(pop);
     record("popup Reload page button", "granted.test", clicked && view.state === "Checking pastes on this site." && view.buttons.includes("disable") && !view.buttons.includes("reload"), `after reload: "${view.state}" buttons=${view.buttons.join(",")}`);
     await closeSession(pop);
-    await fieldScenarios(s, "granted.test, after reload");
+    if (PART !== "1") await fieldScenarios(s, "granted.test, after reload");
     let w: Awaited<ReturnType<typeof warning>> = null;
 
     // Keyboard and screen readers. A headless page has no system focus, so
@@ -683,14 +849,13 @@ async function main(): Promise<void> {
     await reload(s);
 
     await htmlScenarios(s);
-    await handCheckPage();
     await browser.send("Page.bringToFront", {}, s);
 
     // Options page: sites list, packs on and off, remove a site.
     const opts = await open(`chrome-extension://${extensionId}/options.html`);
     await sleep(500);
     const optView = (await page(opts, `({ sites: [...document.querySelectorAll("#sites li span")].map((x) => x.textContent), packs: [...document.querySelectorAll("#packs input")].map((x) => x.id + ":" + x.checked) })`)) as Json;
-    record("options: sites and packs listed", "options page", JSON.stringify(optView["sites"]) === '["granted.test"]' && (optView["packs"] as string[]).length === 3, JSON.stringify(optView));
+    record("options: sites and packs listed", "options page", JSON.stringify(optView["sites"]) === '["http://granted.test"]' && (optView["packs"] as string[]).length === 3, JSON.stringify(optView));
     await clickSelector(opts, "#pack-commands");
     await sleep(400);
     await page(s, "__reset()");
@@ -820,18 +985,21 @@ async function main(): Promise<void> {
     rmSync(profile, { recursive: true, force: true });
   }
 
+}
+
+function report(): void {
   // Did the test touch the computer's own clipboard? Answered as yes or no only.
   const check = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Clipboard -Raw) -like '*${MARKER}*'`], { encoding: "utf8" });
   const answer = check.stdout.trim();
   record("setup", "test kept off the system clipboard", answer === "True" || answer === "False" ? answer === "False" : null, answer === "True" || answer === "False" ? `system clipboard holds test text=${answer}` : "could not check: Windows refused clipboard access to the test process");
 
   mkdirSync(join(ROOT, "dist"), { recursive: true });
-  writeFileSync(join(ROOT, "dist", "extension-spike-results.json"), JSON.stringify(results, null, 2));
+  writeFileSync(join(ROOT, "dist", PART ? `extension-spike-results-${PART}.json` : "extension-spike-results.json"), JSON.stringify(results, null, 2));
   const count = (status: Result["status"]) => results.filter((r) => r.status === status).length;
   console.log(`\n${count("pass")} passed, ${count("fail")} failed, ${count("known limit")} known limits, ${count("not tested")} not tested`);
 }
 
-main().catch((error: unknown) => {
+main().then(report).catch((error: unknown) => {
   console.error(error instanceof Error ? error.stack : String(error));
   process.exitCode = 1;
   server.close();

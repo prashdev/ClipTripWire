@@ -13,7 +13,7 @@
 
 import { applyRemedy, rulePacks, scan, scanHtml, visibleText, withoutHidden } from "../../../packages/core/src/index.ts";
 import type { Finding, HtmlResult, ScanResult } from "../../../packages/core/src/index.ts";
-import { capture, insert, refocus, type PasteTarget } from "./insert.ts";
+import { capture, insert, refocus, release, type PasteTarget } from "./insert.ts";
 import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
 import { PACKS_KEY, enabledPackIds } from "./settings.ts";
 
@@ -169,7 +169,7 @@ function resolve(choice: Choice, fromPopup: boolean): boolean {
   return true;
 }
 
-/** Watches the warning; if the page hides or removes it, the paste stays paused and the popup offers the choice. */
+/** Watches the warning; if the page hides, covers or removes it, the paste stays paused and the popup offers the choice. */
 function watch(p: Pending): { stop(): void } {
   const check = () => {
     if (pending !== p || p.hidden || !p.warning || p.warning.visible()) return;
@@ -208,6 +208,7 @@ function pause(target: PasteTarget, text: string, html: string, result: ScanResu
     watcher: null,
   };
   pending = p;
+  release(target);
   p.warning = showWarning({
     findings: p.findings,
     note: note(result, htmlResult),
