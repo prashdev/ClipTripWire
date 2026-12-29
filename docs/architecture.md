@@ -537,6 +537,7 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 - The content script does not message clip content to the service worker. Everything happens in the content script. Its only message is `{ kind }`, one of `"paused-hidden"`, `"noticed"` or `"cleared"`, asking for the toolbar badge, and the build fails on any other message.
 - The popup reads the page state through `chrome.scripting.executeScript` in the isolated world: whether protection started at page load, and the titles, severities and rule IDs of a paused paste. Never the text.
 - If the page hides, covers or removes the warning, in the page itself or in a frame, the paste stays paused and the popup offers the choice ([Step 9](extension-mvp.md)). A click in the warning that would paste is ignored while anything is drawn over it.
+- If a check crashes, the paste is paused, never let through. The warning says so in fixed words; the error is dropped unread, because it could hold clip text.
 - `http` and `https` versions of a site are separate: each has its own access, registration and entry in settings.
 - No remote code. Manifest V3 forbids it anyway, and the CSP blocks it.
 
