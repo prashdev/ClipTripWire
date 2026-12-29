@@ -1,40 +1,98 @@
-/* Styles for the extension's own pages: the toolbar popup and the options page. */
-:root{color-scheme:light dark;--paper:#f3efe6;--card:#fbf9f4;--ink:#17150f;--muted:#5a5447;--line:#cbc2af;--signal:#b8321b}
-@media (prefers-color-scheme:dark){:root{--paper:#13120e;--card:#1b1a15;--ink:#ece6d8;--muted:#a69d8a;--line:#3a352c;--signal:#ff6a4d}}
+/* Styles for the extension's own pages: the toolbar popup and the options
+   page. Same palette, type and furniture as the website (ClipTripWire/site.css);
+   the website has no dark theme, so the dark one here is its inverse. */
+:root{color-scheme:light dark;--paper:#fcfcfb;--card:#fff;--soft:#f2f2f2;--ink:#171717;--on-ink:#fff;--ink-hover:#333;--muted:#525252;--line:#cdcdcd;--logo-shadow:#d6d6d6;--shadow:#171717;--alert:#c61624;--on-alert:#fff;--off:#757575}
+@media (prefers-color-scheme:dark){:root{--paper:#171717;--card:#202020;--soft:#2a2a2a;--ink:#fafafa;--on-ink:#171717;--ink-hover:#d6d6d6;--muted:#bdbdbd;--line:#4a4a4a;--logo-shadow:#4a4a4a;--shadow:#4a4a4a;--alert:#ff7a82;--on-alert:#171717;--off:#8a8a8a}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
-h1{font:600 .8rem/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--signal);margin:0 0 .6rem}
-h2{font-size:1rem;margin:0 0 .4rem}
-p{margin:0 0 .75rem}
-code,.mono{font-family:ui-monospace,Consolas,monospace}
-button{font:600 13px/1.3 system-ui,sans-serif;padding:.55rem .75rem;border-radius:3px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
-button.primary{background:var(--ink);color:var(--paper)}
-button.link{border:0;padding:0;background:none;text-decoration:underline;font-weight:400;color:var(--muted)}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
-.buttons{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .75rem}
-.buttons.stack{flex-direction:column}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif}
+h1{font:bold 21px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.05em;margin:0}
+h2{font:bold 19px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.035em;margin:0}
+p{margin:0}
+code{font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
 .muted,#state{color:var(--muted)}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+
+/* the logo, and the pause mark inside it, drawn so it needs no font or image */
+.brand{display:flex;align-items:center;gap:12px;padding-left:4px}
+.logo{display:grid;place-items:center;flex:none;width:30px;height:32px;border-radius:8px;background:var(--ink);color:var(--on-ink);box-shadow:-4px 4px var(--logo-shadow);transform:rotate(-8deg)}
+.mark{--bar:linear-gradient(currentColor,currentColor);width:14px;height:14px;background:var(--bar) 0 0/14px 2px,var(--bar) 0 100%/14px 2px,var(--bar) 3px 0/3px 14px,var(--bar) 8px 0/3px 14px;background-repeat:no-repeat}
+.alert-mark{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:var(--alert);color:var(--on-alert)}
+
+button{font:bold 14px/1.35 Arial,Helvetica,sans-serif;min-height:42px;padding:10px 15px;border-radius:9px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}
+button.primary{background:var(--ink);color:var(--on-ink)}
+button.primary:hover{background:var(--ink-hover);border-color:var(--ink-hover)}
+button.link{border:0;padding:0;min-height:32px;background:none;text-decoration:underline;text-underline-offset:4px}
+button.link:hover{color:var(--alert)}
+:is(button,input):focus-visible{outline:3px solid var(--alert);outline-offset:3px}
+.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.buttons.stack{flex-direction:column;align-items:stretch}
+
+.pill{flex:none;margin-left:auto;font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:6px 8px;border-radius:6px;background:var(--soft);color:var(--ink)}
+.pill[data-mode="on"]{background:var(--ink);color:var(--on-ink)}
+.pill[data-mode="reload"]{background:var(--alert);color:var(--on-alert)}
+
+/* findings: title, severity, rule ID */
+.findings{list-style:none;margin:0;padding:0}
+.findings li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.findings strong{font-size:14px;line-height:1.35}
+.findings code{grid-column:1/-1}
+.sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
+.sev[data-severity="high"]{background:var(--alert);color:var(--on-alert)}
+.sev[data-severity="medium"]{background:var(--ink);color:var(--on-ink)}
 
 /* popup */
 body.popup{width:22rem}
-body.popup main{padding:1rem}
-.site span{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-.paused{border:1.5px solid var(--signal);background:var(--card);padding:.8rem;margin:0 0 .9rem}
-.paused ul{margin:0 0 .7rem;padding:0;list-style:none}
-.paused li{padding:.3rem 0;border-top:1px solid var(--line)}
-.paused li code{display:block;font-size:12px;color:var(--muted)}
-.foot{margin:.25rem 0 0}
-
-.notice{border-left:3px solid var(--line);padding-left:.7rem;margin:0 0 .75rem}
-.notice p{margin:0 0 .3rem}
-.notice ul{margin:0;padding:0;list-style:none}
-.notice li code{display:block;font-size:12px;color:var(--muted)}
+body.popup main{display:grid;gap:14px;padding:18px}
+.site{display:flex;align-items:center;gap:10px;min-height:52px;padding:12px 14px;border:1px solid var(--ink);border-radius:12px;background:var(--card);box-shadow:3px 4px var(--shadow);font-weight:bold}
+#site{min-width:0;overflow-wrap:anywhere}
+.paused{padding:16px;border:1px solid var(--ink);border-radius:15px;background:var(--card);box-shadow:4px 5px var(--shadow)}
+.paused-head{display:flex;align-items:center;gap:11px}
+.paused>p{margin:10px 0 12px;color:var(--muted)}
+/* Chrome cuts a popup off at 600px: scroll the list, so the buttons stay in view. */
+.paused .findings{max-height:9.5rem;overflow-y:auto;margin-bottom:12px}
+.notice{padding:14px 16px 4px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.notice .sev{background:var(--card)}
+.notice p{margin-bottom:10px}
+.foot{padding-top:8px;border-top:1px solid var(--line)}
 
 /* options */
-body.options main{max-width:40rem;margin:0 auto;padding:2rem 1.25rem}
-body.options h1{font-size:.9rem}
-body.options h2{font-size:1.15rem;margin-top:1.75rem}
-.rows{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--ink)}
-.rows li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem 0;border-bottom:1px solid var(--line)}
-.rows label{display:flex;gap:.6rem;align-items:flex-start;cursor:pointer}
-.rows input{margin-top:.25rem;width:1rem;height:1rem}
+body.options{font-size:16px}
+body.options main{display:grid;gap:18px;max-width:44rem;margin:0 auto;padding:32px 20px 48px}
+body.options h1{font-size:27px}
+body.options .brand{margin-bottom:10px}
+.card{padding:24px 26px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.card h2{font-size:25px}
+.card>p{margin:6px 0 14px}
+.card.dark{background:#171717;color:#fafafa;border-color:#171717}
+.card.dark>p{margin-bottom:0;color:#fafafa}
+@media (prefers-color-scheme:dark){.card.dark{background:#000;border-color:var(--line)}}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:12px 0;border-top:1px solid var(--line)}
+.rows li:last-child{padding-bottom:0}
+.host{font-weight:bold;min-width:0;overflow-wrap:anywhere}
+.rows label{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:18px;width:100%;cursor:pointer}
+.rows label .muted{display:block;margin-top:3px;font-size:15px}
+.count{margin-left:8px;font:bold 13px/1 "Courier New",monospace;padding:3px 7px;border-radius:6px;background:var(--soft);white-space:nowrap}
+#status:empty{display:none}
+
+/* a rule pack's checkbox, drawn as the website's switch */
+.rows input{appearance:none;flex:none;position:relative;width:42px;height:24px;margin:0;border-radius:24px;background:var(--off);cursor:pointer}
+.rows input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--card)}
+.rows input:checked{background:var(--ink)}
+.rows input:checked::after{left:21px}
+
+@media (prefers-reduced-motion:no-preference){
+  button{transition:background-color .2s,border-color .2s,color .17s}
+  button:active{transform:translateY(1px)}
+  .rows input{transition:background-color .2s}
+  .rows input::after{transition:left .2s cubic-bezier(.2,.75,.2,1)}
+}
+/* High-contrast mode drops backgrounds, so draw what they showed another way. */
+@media (forced-colors:active){
+  .rows input{appearance:auto;width:20px;height:20px}
+  .rows input::after{display:none}
+  .mark{forced-color-adjust:none;color:CanvasText}
+  .logo,.alert-mark,.pill,.sev{border:1px solid CanvasText}
+}

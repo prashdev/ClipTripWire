@@ -163,6 +163,20 @@ describe("bundled content script", () => {
   });
 });
 
+describe("the warning's look", () => {
+  it("never fades in: a see-through warning counts as one the page has hidden", () => {
+    const css = /const CSS = `([\s\S]*?)`;/.exec(readFileSync(join(ROOT, "apps/extension/src/warning.ts"), "utf8"))?.[1] ?? "";
+    assert.match(css, /@keyframes arrive/);
+    assert.doesNotMatch(css, /opacity|visibility/);
+  });
+
+  it("loads nothing: no image, font or style sheet", () => {
+    for (const file of ["src/warning.ts", "extension.css"]) {
+      assert.doesNotMatch(readFileSync(join(ROOT, "apps/extension", file), "utf8"), /url\(|@import|@font-face/, file);
+    }
+  });
+});
+
 describe("large clips", () => {
   const filler = (n: number) => "Meeting notes, line 0042: the release moves to Thursday. ".repeat(Math.ceil(n / 57)).slice(0, n);
 

@@ -28,21 +28,44 @@ export interface WarningHandle {
   close(): void;
 }
 
+// The website's look (ClipTripWire/site.css), light or dark with the system.
+// The entrance moves the dialog but never fades it: visible() below treats a
+// see-through warning as one the page has hidden.
 const CSS = `
 :host{all:initial}
-dialog{box-sizing:border-box;max-width:min(30rem,calc(100vw - 2rem));padding:1.1rem 1.2rem 1rem;border:1.5px solid #ece6d8;border-radius:4px;background:#13120e;color:#ece6d8;font:14px/1.5 system-ui,"Segoe UI",sans-serif;box-shadow:6px 6px 0 #ff6a4d}
-dialog::backdrop{background:rgba(19,18,14,.55)}
-h2{margin:0 0 .35rem;font:600 .8rem/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#ff6a4d}
-p{margin:0 0 .6rem}
-ul{margin:0 0 .9rem;padding:0;list-style:none}
-li{padding:.35rem 0;border-top:1px solid #3a352c}
-.sev{display:inline-block;min-width:4.2rem;font:600 .7rem/1 ui-monospace,Consolas,monospace;text-transform:uppercase;color:#ff6a4d}
-code{display:block;font:12px/1.4 ui-monospace,Consolas,monospace;color:#a69d8a}
-.buttons{display:flex;flex-wrap:wrap;gap:.5rem}
-button{font:600 13px/1.2 system-ui,sans-serif;padding:.55rem .8rem;border-radius:3px;border:1.5px solid #ece6d8;background:transparent;color:#ece6d8;cursor:pointer}
-button.primary{background:#ece6d8;color:#13120e}
-button:focus-visible{outline:3px solid #ff6a4d;outline-offset:2px}
-.small{font-size:12px;color:#a69d8a;margin:.7rem 0 0}
+dialog{color-scheme:light;--card:#fff;--soft:#f2f2f2;--ink:#171717;--on-ink:#fff;--hover:#333;--muted:#525252;--line:#cdcdcd;--shadow:#171717;--alert:#c61624;--on-alert:#fff;
+  box-sizing:border-box;width:32rem;max-width:calc(100vw - 2rem);padding:22px 24px 18px;border:1px solid var(--ink);border-radius:18px;background:var(--card);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif;box-shadow:5px 6px var(--shadow)}
+@media (prefers-color-scheme:dark){dialog{color-scheme:dark;--card:#202020;--soft:#333;--ink:#fafafa;--on-ink:#171717;--hover:#d6d6d6;--muted:#bdbdbd;--line:#4a4a4a;--shadow:#4a4a4a;--alert:#ff7a82;--on-alert:#171717}}
+dialog::backdrop{background:rgba(23,23,23,.5)}
+.head{display:flex;align-items:center;gap:12px}
+.alert-mark{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--alert);color:var(--on-alert)}
+.mark{--bar:linear-gradient(currentColor,currentColor);width:14px;height:14px;background:var(--bar) 0 0/14px 2px,var(--bar) 0 100%/14px 2px,var(--bar) 3px 0/3px 14px,var(--bar) 8px 0/3px 14px;background-repeat:no-repeat}
+h2{margin:0;font:bold 22px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.035em}
+p{margin:12px 0 0;color:var(--muted)}
+ul{max-height:max(9rem,calc(100vh - 25rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none}
+li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+strong{font-size:15px;line-height:1.35}
+.sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
+.sev.high{background:var(--alert);color:var(--on-alert)}
+.sev.medium{background:var(--ink);color:var(--on-ink)}
+code{grid-column:1/-1;font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
+.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+button{font:bold 14px/1.35 Arial,Helvetica,sans-serif;min-height:42px;padding:10px 15px;border-radius:9px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}
+button.primary{background:var(--ink);color:var(--on-ink)}
+button.primary:hover{background:var(--hover)}
+button.link{border-color:transparent;padding:10px 8px;text-decoration:underline;text-underline-offset:4px}
+button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
+.small{font-size:13px;padding-top:12px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:no-preference){
+  @keyframes arrive{from{transform:translateY(9px)}}
+  dialog{animation:arrive .25s cubic-bezier(.2,.75,.2,1)}
+  button{transition:background-color .2s}
+}
+@media (forced-colors:active){
+  .mark{forced-color-adjust:none;color:CanvasText}
+  .alert-mark,.sev{border:1px solid CanvasText}
+}
 `;
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -83,7 +106,12 @@ export function showWarning(options: WarningOptions): WarningHandle {
   title.id = "ctw-title";
   const lead = make("p", summary(count));
   lead.id = "ctw-summary";
-  dialog.append(title, lead);
+  const head = make("div", undefined, "head");
+  const icon = make("span", undefined, "alert-mark");
+  icon.setAttribute("aria-hidden", "true");
+  icon.append(make("span", undefined, "mark"));
+  head.append(icon, title);
+  dialog.append(head, lead);
   if (options.note) dialog.append(make("p", options.note));
 
   if (count > 0) {
@@ -91,21 +119,20 @@ export function showWarning(options: WarningOptions): WarningHandle {
     list.setAttribute("aria-label", "Checks that fired");
     for (const f of options.findings) {
       const item = make("li");
-      item.append(make("span", f.severity, "sev"), document.createTextNode(f.title), make("code", f.ruleId));
+      item.append(make("strong", f.title), make("span", f.severity, `sev ${f.severity}`), make("code", f.ruleId));
       list.append(item);
     }
     dialog.append(list);
   }
 
   const buttons = make("div", undefined, "buttons");
-  const cancel = make("button", "Cancel", "primary");
-  const anyway = make("button", "Paste anyway");
+  // In the website's order: the safer version first, pasting anyway last and
+  // quietest. Focus still starts on Cancel, so a stray Enter pastes nothing.
+  const safer = options.safer ? make("button", options.safer, "primary") : null;
+  const cancel = make("button", "Cancel", safer ? undefined : "primary");
+  const anyway = make("button", "Paste anyway", "link");
+  if (safer) buttons.append(safer);
   buttons.append(cancel, anyway);
-  let safer: HTMLButtonElement | null = null;
-  if (options.safer) {
-    safer = make("button", options.safer);
-    buttons.append(safer);
-  }
   for (const b of [cancel, anyway, safer]) if (b) b.type = "button";
   dialog.append(buttons);
   dialog.append(make("p", "The page has not received this paste. It receives only what you choose to paste. Escape cancels.", "small"));

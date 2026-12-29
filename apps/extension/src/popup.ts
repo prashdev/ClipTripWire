@@ -20,6 +20,7 @@ import type { Choice } from "./warning.ts";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const ui = {
   site: $("site"),
+  mode: $("mode"),
   state: $("state"),
   paused: $("paused"),
   noticed: $("noticed"),
@@ -67,14 +68,26 @@ function show(...buttons: HTMLButtonElement[]): void {
   for (const b of [ui.reload, ui.enable, ui.once, ui.disable]) b.hidden = !buttons.includes(b);
 }
 
+/** The word beside the site's name. The sentence below it says the same in full. */
+function setMode(mode: "on" | "off" | "tab" | "reload" | null): void {
+  ui.mode.hidden = mode === null;
+  ui.mode.dataset["mode"] = mode ?? "";
+  ui.mode.textContent = mode === null ? "" : { on: "On", off: "Off", tab: "This tab", reload: "Reload" }[mode];
+}
+
 function listFindings(list: HTMLUListElement, findings: readonly FindingView[]): void {
   list.replaceChildren();
   for (const f of findings) {
     const item = document.createElement("li");
-    item.append(document.createTextNode(`${f.severity}: ${f.title}`));
+    const title = document.createElement("strong");
+    title.textContent = f.title;
+    const severity = document.createElement("span");
+    severity.className = "sev";
+    severity.dataset["severity"] = f.severity;
+    severity.textContent = f.severity;
     const code = document.createElement("code");
     code.textContent = f.ruleId;
-    item.append(code);
+    item.append(title, severity, code);
     list.append(item);
   }
 }
@@ -91,6 +104,7 @@ function drawPaused(state: PageState | null): void {
     : `${p.summary} The warning is open on the page; you can also choose here.`;
   listFindings(ui.pausedFindings, p.findings);
   ui.chooseSafer.hidden = !p.safer;
+  ui.chooseCancel.classList.toggle("primary", !p.safer);
   if (p.safer) ui.chooseSafer.textContent = p.safer;
 }
 
@@ -98,7 +112,8 @@ async function render(): Promise<void> {
   const tab = await findTab();
   const url = tab?.url ? new URL(tab.url) : null;
   if (!tab?.id || !url || (url.protocol !== "https:" && url.protocol !== "http:")) {
-    ui.site.textContent = "none";
+    ui.site.textContent = "No web page";
+    setMode(null);
     ui.state.textContent = "ClipTripwire can only check pastes on web pages.";
     show();
     return;
@@ -113,17 +128,21 @@ async function render(): Promise<void> {
 
   if (granted && registered) {
     if (state?.full) {
+      setMode("on");
       ui.state.textContent = "Checking pastes on this site.";
       show(ui.disable);
     } else {
+      setMode("reload");
       ui.state.textContent =
         "Checking new pastes, but this page was open before ClipTripwire started, so its own scripts could see a paste first. Reload the page for full protection.";
       show(ui.reload, ui.disable);
     }
   } else if (state) {
+    setMode("tab");
     ui.state.textContent = "Checking pastes in this tab until it reloads. Other pages on this site are not checked.";
     show(ui.enable);
   } else {
+    setMode("off");
     ui.state.textContent = "Pastes on this site are not checked.";
     show(ui.enable, ui.once);
   }

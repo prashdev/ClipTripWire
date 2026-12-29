@@ -23,7 +23,7 @@ async function drawSites(): Promise<void> {
   for (const pattern of sites) {
     const item = document.createElement("li");
     const name = document.createElement("span");
-    name.className = "mono";
+    name.className = "host";
     name.textContent = hostOf(pattern);
     const remove = document.createElement("button");
     remove.type = "button";
@@ -60,8 +60,14 @@ async function drawPacks(): Promise<void> {
     box.addEventListener("change", () => void setPack(pack.id, box.checked));
     const text = document.createElement("span");
     const strong = document.createElement("strong");
-    strong.textContent = `${info.name} (${pack.ruleIds.length} rules)`;
-    text.append(strong, document.createElement("br"), document.createTextNode(info.about));
+    strong.textContent = info.name;
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = `${pack.ruleIds.length} rules`;
+    const about = document.createElement("span");
+    about.className = "muted";
+    about.textContent = info.about;
+    text.append(strong, " ", count, " ", about);
     label.append(box, text);
     item.append(label);
     packsList.append(item);

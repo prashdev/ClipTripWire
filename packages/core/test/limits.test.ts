@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { STEADY } from "./helpers.ts";
 import { scan, DEFAULT_LIMITS } from "../src/index.ts";
 
 const SECRET_LINE = "\nDB_PASSWORD=correct-horse-battery-staple\n";
@@ -7,7 +8,7 @@ const SECRET_LINE = "\nDB_PASSWORD=correct-horse-battery-staple\n";
 describe("size limits", () => {
   it("skips clips over the hard limit and never calls them clean", () => {
     const text = "a".repeat(DEFAULT_LIMITS.hardLimitChars + 1);
-    const result = scan({ text });
+    const result = scan({ text }, STEADY);
     assert.equal(result.status, "skipped");
     assert.equal(result.coverage.charsScanned, 0);
     assert.equal(result.coverage.rulesRun.length, 0);
@@ -17,7 +18,7 @@ describe("size limits", () => {
   it("scans only the first maxChars and reports partial", () => {
     const padding = "a ".repeat(100);
     const text = padding + SECRET_LINE;
-    const result = scan({ text }, { maxChars: 50 });
+    const result = scan({ text }, { ...STEADY, maxChars: 50 });
     assert.equal(result.status, "partial");
     assert.equal(result.coverage.charsScanned, 50);
     assert.equal(result.coverage.charsTotal, text.length);
@@ -26,7 +27,7 @@ describe("size limits", () => {
 
   it("does not split a surrogate pair at the limit", () => {
     const text = "a".repeat(9) + "😀" + "b";
-    const result = scan({ text }, { maxChars: 10 });
+    const result = scan({ text }, { ...STEADY, maxChars: 10 });
     assert.equal(result.coverage.charsScanned, 9);
   });
 
@@ -40,7 +41,7 @@ describe("size limits", () => {
   });
 
   it("can disable a rule without making the scan partial", () => {
-    const result = scan({ text: SECRET_LINE }, { disabledRules: ["secret.password-assignment"] });
+    const result = scan({ text: SECRET_LINE }, { ...STEADY, disabledRules: ["secret.password-assignment"] });
     assert.equal(result.status, "complete");
     assert.equal(result.findings.length, 0);
     assert.ok(result.coverage.rulesSkipped.some((s) => s.ruleId === "secret.password-assignment" && s.reason === "disabled"));

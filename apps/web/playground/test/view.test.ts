@@ -133,8 +133,8 @@ describe("coverage status", () => {
     ["checking", { kind: "checking" }],
     ["complete with findings", resultFor(log)],
     ["complete without findings", resultFor("nothing to see")],
-    ["partial by size", { kind: "result", result: scan({ text: "a".repeat(100) }, { maxChars: 40 }), ruleCount }],
-    ["skipped", { kind: "result", result: scan({ text: "a".repeat(100) }, { hardLimitChars: 10 }), ruleCount }],
+    ["partial by size", { kind: "result", result: scan({ text: "a".repeat(100) }, { ...STEADY, maxChars: 40 }), ruleCount }],
+    ["skipped", { kind: "result", result: scan({ text: "a".repeat(100) }, { ...STEADY, hardLimitChars: 10 }), ruleCount }],
     ["timeout", { kind: "timeout" }],
     ["error", { kind: "error", code: "E_INPUT" }],
   ];
@@ -166,7 +166,7 @@ describe("coverage status", () => {
   });
 
   it("says how much of a long clip was not checked", () => {
-    const v = statusView({ kind: "result", result: scan({ text: "a".repeat(100) }, { maxChars: 40 }), ruleCount });
+    const v = statusView({ kind: "result", result: scan({ text: "a".repeat(100) }, { ...STEADY, maxChars: 40 }), ruleCount });
     assert.match(v.detail, /first 40 of 100 characters/);
     assert.match(v.detail, /Anything after that point was not checked/);
   });
