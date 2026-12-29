@@ -8,7 +8,7 @@ describe("redact remedy", () => {
   for (const fixture of secretFixtures.filter((f) => f.kind === "positive")) {
     it(`removes every secret from ${fixture.id}`, () => {
       const result = scan({ text: fixture.text }, STEADY);
-      const remedied = applyRemedy(fixture.text, result.findings, "redact");
+      const remedied = applyRemedy(fixture.text, result.findings, "redact", STEADY);
 
       for (const expected of fixture.expect) {
         assert.ok(!remedied.text.includes(expected.secret), `${expected.ruleId} survived redaction`);
@@ -21,7 +21,7 @@ describe("redact remedy", () => {
         "the redacted text must scan clean",
       );
 
-      const again = applyRemedy(remedied.text, remedied.rescan.findings, "redact");
+      const again = applyRemedy(remedied.text, remedied.rescan.findings, "redact", STEADY);
       assert.equal(again.text, remedied.text, "redaction is idempotent");
     });
   }
@@ -29,7 +29,7 @@ describe("redact remedy", () => {
   it("keeps the text around each secret", () => {
     const text = "DB_HOST=db.example.com\nDB_PASSWORD=correct-horse-battery-staple\nDB_PORT=5432";
     const result = scan({ text }, STEADY);
-    const remedied = applyRemedy(text, result.findings, "redact");
+    const remedied = applyRemedy(text, result.findings, "redact", STEADY);
     assert.equal(
       remedied.text,
       "DB_HOST=db.example.com\nDB_PASSWORD=[redacted: password-assignment]\nDB_PORT=5432",

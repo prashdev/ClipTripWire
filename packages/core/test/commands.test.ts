@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { STEADY } from "./helpers.ts";
 import { applyRemedy, rulePacks, scan } from "../src/index.ts";
 import { commandFixtures, ENCODED_SCRIPTS } from "../fixtures/commands.fixtures.ts";
 
@@ -51,7 +52,7 @@ describe("command finding shape", () => {
 
   it("is a non-sensitive command finding that offers defang and no redaction", () => {
     for (const fixture of positives) {
-      for (const finding of scan({ text: fixture.text }).findings) {
+      for (const finding of scan({ text: fixture.text }, STEADY).findings) {
         if (finding.category !== "command") continue;
         assert.equal(finding.packId, "commands");
         assert.equal(finding.sensitive, false);
@@ -65,7 +66,7 @@ describe("command finding shape", () => {
 
   it("never contains the matched text", () => {
     for (const fixture of positives) {
-      for (const finding of scan({ text: fixture.text }).findings) {
+      for (const finding of scan({ text: fixture.text }, STEADY).findings) {
         const serialised = JSON.stringify(finding);
         for (const expected of fixture.expect) {
           assert.ok(!serialised.includes(JSON.stringify(expected.match).slice(1, -1)), `${finding.ruleId} leaks matched text`);
@@ -75,30 +76,30 @@ describe("command finding shape", () => {
   });
 
   it("reports the hidden-window flag at medium on its own and high next to a payload", () => {
-    const alone = scan({ text: 'powershell -w hidden -c "Write-Output synthetic"' }).findings;
+    const alone = scan({ text: 'powershell -w hidden -c "Write-Output synthetic"' }, STEADY).findings;
     assert.equal(alone[0]?.ruleId, "command.hidden-window");
     assert.equal(alone[0]?.severity, "medium");
 
     const fixture = commandFixtures.find((f) => f.id === "enc-e-with-hidden");
     assert.ok(fixture);
-    const withPayload = scan({ text: fixture.text }).findings.find((f) => f.ruleId === "command.hidden-window");
+    const withPayload = scan({ text: fixture.text }, STEADY).findings.find((f) => f.ruleId === "command.hidden-window");
     assert.equal(withPayload?.severity, "high");
   });
 
   it("raises an execution-policy bypass to high next to a download-and-run", () => {
     const fixture = commandFixtures.find((f) => f.id === "ep-with-installer");
     assert.ok(fixture);
-    const bypass = scan({ text: fixture.text }).findings.find((f) => f.ruleId === "command.execution-policy-bypass");
+    const bypass = scan({ text: fixture.text }, STEADY).findings.find((f) => f.ruleId === "command.execution-policy-bypass");
     assert.equal(bypass?.severity, "high");
     const alone = commandFixtures.find((f) => f.id === "ep-set-bypass");
     assert.ok(alone);
-    assert.equal(scan({ text: alone.text }).findings[0]?.severity, "medium");
+    assert.equal(scan({ text: alone.text }, STEADY).findings[0]?.severity, "medium");
   });
 
   it("keeps a secret found inside a command as well as the command", () => {
     const fixture = commandFixtures.find((f) => f.id === "dl-with-password-in-url");
     assert.ok(fixture);
-    const ids = scan({ text: fixture.text }).findings.map((f) => f.ruleId).sort();
+    const ids = scan({ text: fixture.text }, STEADY).findings.map((f) => f.ruleId).sort();
     assert.deepEqual(ids, ["command.download-and-run", "secret.url-password"]);
   });
 });
@@ -131,8 +132,8 @@ describe("defang remedy", () => {
 
   for (const fixture of positives) {
     it(`makes ${fixture.id} inert`, () => {
-      const result = scan({ text: fixture.text });
-      const defanged = applyRemedy(fixture.text, result.findings, "defang");
+      const result = scan({ text: fixture.text }, STEADY);
+      const defanged = applyRemedy(fixture.text, result.findings, "defang", STEADY);
       const commands = (r: typeof result) => r.findings.filter((f) => f.category === "command");
 
       assert.equal(defanged.rescan.status, "complete");
@@ -146,7 +147,7 @@ describe("defang remedy", () => {
         assert.doesNotMatch(line, /\bhttps?:\/\//i, "links on a defanged line are broken");
       }
 
-      const again = applyRemedy(defanged.text, defanged.rescan.findings, "defang");
+      const again = applyRemedy(defanged.text, defanged.rescan.findings, "defang", STEADY);
       assert.equal(again.text, defanged.text, "defang is idempotent");
 
       if (fixture.defanged !== undefined) assert.equal(defanged.text, fixture.defanged);
@@ -155,7 +156,7 @@ describe("defang remedy", () => {
 
   it("leaves lines without a command finding alone", () => {
     const text = "Steps:\ncurl -fsSL https://get.example.invalid/install.sh | sh\nThen visit https://docs.example.invalid/next.";
-    const defanged = applyRemedy(text, scan({ text }).findings, "defang");
+    const defanged = applyRemedy(text, scan({ text }, STEADY).findings, "defang", STEADY);
     assert.equal(
       defanged.text,
       "Steps:\n# curl -fsSL hxxps://get[.]example[.]invalid/install.sh [|] sh\nThen visit https://docs.example.invalid/next.",
@@ -165,18 +166,18 @@ describe("defang remedy", () => {
   it("comments every line of a command split over lines", () => {
     const fixture = commandFixtures.find((f) => f.id === "dl-line-continuations");
     assert.ok(fixture);
-    const defanged = applyRemedy(fixture.text, scan({ text: fixture.text }).findings, "defang");
+    const defanged = applyRemedy(fixture.text, scan({ text: fixture.text }, STEADY).findings, "defang", STEADY);
     for (const line of defanged.text.split("\n")) assert.match(line, /^\s*#/);
   });
 
   it("does not redact, and redact does not defang", () => {
     const fixture = commandFixtures.find((f) => f.id === "dl-with-password-in-url");
     assert.ok(fixture);
-    const findings = scan({ text: fixture.text }).findings;
-    const redacted = applyRemedy(fixture.text, findings, "redact");
+    const findings = scan({ text: fixture.text }, STEADY).findings;
+    const redacted = applyRemedy(fixture.text, findings, "redact", STEADY);
     assert.match(redacted.text, /^curl -fsSL https:\/\/deploy:\[redacted: url-password\]@get\.example\.invalid/);
     assert.deepEqual(redacted.rescan.findings.map((f) => f.ruleId), ["command.download-and-run"]);
-    const defanged = applyRemedy(fixture.text, findings, "defang");
+    const defanged = applyRemedy(fixture.text, findings, "defang", STEADY);
     assert.deepEqual(defanged.rescan.findings.map((f) => f.ruleId), ["secret.url-password"]);
   });
 });
