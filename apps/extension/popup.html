@@ -8,23 +8,23 @@
 </head>
 <body class="popup">
 <main>
-  <h1>ClipTripwire</h1>
-  <p class="site">Site: <span id="site">…</span></p>
+  <header class="brand"><span class="logo" aria-hidden="true"><span class="mark"></span></span><h1>ClipTripwire</h1></header>
+  <p class="site"><span class="sr">Site: </span><span id="site">…</span><span id="mode" class="pill" hidden></span></p>
 
   <section id="paused" class="paused" hidden aria-labelledby="paused-title">
-    <h2 id="paused-title">A paste is paused on this page</h2>
+    <div class="paused-head"><span class="alert-mark" aria-hidden="true"><span class="mark"></span></span><h2 id="paused-title">A paste is paused on this page</h2></div>
     <p id="paused-why"></p>
-    <ul id="paused-findings"></ul>
+    <ul id="paused-findings" class="findings"></ul>
     <div class="buttons">
-      <button type="button" id="choose-cancel" class="primary">Cancel the paste</button>
-      <button type="button" id="choose-anyway">Paste anyway</button>
-      <button type="button" id="choose-safer" hidden>Paste safer version</button>
+      <button type="button" id="choose-safer" class="primary" hidden>Paste safer version</button>
+      <button type="button" id="choose-cancel">Cancel the paste</button>
+      <button type="button" id="choose-anyway" class="link">Paste anyway</button>
     </div>
   </section>
 
   <section id="noticed" class="notice" hidden aria-labelledby="noticed-title">
     <p id="noticed-title">Your last paste went through. Something minor to know about it:</p>
-    <ul id="noticed-findings"></ul>
+    <ul id="noticed-findings" class="findings"></ul>
   </section>
   <p id="state" role="status" aria-live="polite"></p>
   <div class="buttons stack">

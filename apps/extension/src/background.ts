@@ -18,11 +18,11 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (tabId === undefined || typeof message !== "object" || message === null) return;
   const kind = (message as { kind?: unknown }).kind;
   if (kind === "paused-hidden") {
-    void chrome.action.setBadgeBackgroundColor({ tabId, color: "#b8321b" });
+    void chrome.action.setBadgeBackgroundColor({ tabId, color: "#c61624" });
     void chrome.action.setBadgeText({ tabId, text: "!" });
     void chrome.action.setTitle({ tabId, title: "ClipTripwire: a paste is paused on this page. Open to choose." });
   } else if (kind === "noticed") {
-    void chrome.action.setBadgeBackgroundColor({ tabId, color: "#5a5447" });
+    void chrome.action.setBadgeBackgroundColor({ tabId, color: "#525252" });
     void chrome.action.setBadgeText({ tabId, text: "·" });
     void chrome.action.setTitle({ tabId, title: "ClipTripwire: your last paste went through, with something minor to note." });
   } else if (kind === "cleared") {

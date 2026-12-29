@@ -1,6 +1,7 @@
 // Draws the extension's icons, apps/extension/icons/icon-{16,32,48,128}.png:
-// the site's favicon (a dark rounded square with the tripped wire in
-// coral), drawn at each size rather than scaled from one image.
+// the pause mark from the website's logo (docs/assets/logo.svg), white on a dark
+// rounded square. Every edge falls on a whole pixel at each size, so it stays
+// sharp at 16 px; the logo's tilt is left out for the same reason.
 //
 //   node tools/build/extension-icons.ts
 //
@@ -12,21 +13,16 @@ import { Raster, type RGB } from "../site/png.ts";
 
 export const ICON_SIZES = [16, 32, 48, 128] as const;
 
-const INK: RGB = [0x17, 0x15, 0x0f];
-const SIGNAL: RGB = [0xff, 0x6a, 0x4d];
-/** The favicon's wire, on a 32-unit grid: M3 13 h10 l3 7 3-7 h10. */
-const WIRE: [number, number][] = [[3, 13], [13, 13], [16, 20], [19, 13], [29, 13]];
+const INK: RGB = [0x17, 0x17, 0x17];
+const WHITE: RGB = [0xff, 0xff, 0xff];
+/** The mark's bars as [x, y, width, height] on a 16-unit grid. */
+const BARS: [number, number, number, number][] = [[3, 3, 10, 1], [3, 12, 10, 1], [5, 4, 2, 8], [9, 4, 2, 8]];
 
 export function drawIcon(size: number): Uint8Array {
   const r = new Raster(size, size);
-  const k = size / 32;
-  r.roundRect(0, 0, size, size, 6 * k, INK);
-  const width = Math.max(1.6, 3 * k);
-  for (let i = 1; i < WIRE.length; i++) {
-    const [x1, y1] = WIRE[i - 1] ?? [0, 0];
-    const [x2, y2] = WIRE[i] ?? [0, 0];
-    r.line(x1 * k, y1 * k, x2 * k, y2 * k, width, SIGNAL);
-  }
+  const k = size / 16;
+  r.roundRect(0, 0, size, size, 3.5 * k, INK);
+  for (const [x, y, w, h] of BARS) r.rect(x * k, y * k, w * k, h * k, WHITE);
   return r.toPng();
 }
 

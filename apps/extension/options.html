@@ -8,18 +8,27 @@
 </head>
 <body class="options">
 <main>
-  <h1>ClipTripwire settings</h1>
-  <p class="muted">Stored on this device only, in the browser's local storage for this extension. Settings hold no clip content and are not synced to your account.</p>
+  <header class="brand"><span class="logo" aria-hidden="true"><span class="mark"></span></span><h1>ClipTripwire settings</h1></header>
 
-  <h2 id="sites-h">Sites where pastes are checked</h2>
-  <p class="muted">Turn a site on from the toolbar button while you are on it.</p>
-  <ul id="sites" class="rows" aria-labelledby="sites-h"></ul>
-  <p id="no-sites" class="muted" hidden>No sites yet.</p>
+  <section class="card" aria-labelledby="sites-h">
+    <h2 id="sites-h">Sites where pastes are checked</h2>
+    <p class="muted">Turn a site on from the toolbar button while you are on it.</p>
+    <ul id="sites" class="rows" aria-labelledby="sites-h"></ul>
+    <p id="no-sites" hidden>No sites yet.</p>
+  </section>
 
-  <h2 id="packs-h">Rule packs</h2>
-  <ul id="packs" class="rows" aria-labelledby="packs-h"></ul>
+  <section class="card" aria-labelledby="packs-h">
+    <h2 id="packs-h">Rule packs</h2>
+    <p class="muted">A pack that is off checks nothing.</p>
+    <ul id="packs" class="rows" aria-labelledby="packs-h"></ul>
+  </section>
 
   <p id="status" class="muted" role="status" aria-live="polite"></p>
+
+  <section class="card dark" aria-labelledby="stored-h">
+    <h2 id="stored-h">Stored on this device only</h2>
+    <p>These settings stay in the browser's local storage for this extension. They hold no clip content and are not synced to your account.</p>
+  </section>
 </main>
 </body>
 </html>
