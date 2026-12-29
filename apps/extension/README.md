@@ -6,11 +6,11 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 
 ## Install
 
-1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.3.zip` and `cliptripwire-extension-0.1.0-beta.3.zip.sha256`.
+1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.4.zip` and `cliptripwire-extension-0.1.0-beta.4.zip.sha256`.
 2. Check the download is intact (optional, recommended). In the folder you downloaded to:
-   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.3.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
-   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.3.zip.sha256`
-   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.3.zip.sha256`
+   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.4.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
+   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.4.zip.sha256`
+   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.4.zip.sha256`
 
    If they do not match, delete the zip and do not install it.
 3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
@@ -29,7 +29,7 @@ The beta does not update itself. When a new release comes out:
 3. In `chrome://extensions`, click the reload icon on the ClipTripwire card.
 4. Reload pages where you use it.
 
-Chrome shows beta 3 of 0.1.0 as version `0.1.0.3`, because it allows only digits and dots.
+Chrome shows beta 4 of 0.1.0 as version `0.1.0.4`, because it allows only digits and dots.
 
 Keeping the same folder keeps your sites and settings. Chrome identifies a hand-installed extension by its folder, so loading it from a different folder installs it again as a new extension, without your sites and settings.
 
