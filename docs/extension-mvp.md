@@ -82,6 +82,8 @@ Released in beta 4. A review before the Chrome Web Store found four bugs in beta
 | With the warning hidden in a frame, the badge showed `!` but the popup offered no choice | The popup reads every frame it has access to and sends the choice to the right one |
 | An unexpected error during a check would have let the paste through. No way to cause one was found | The paste is paused, and the warning says it was not fully checked. If the warning itself cannot be shown, the popup offers the choice |
 
+**Checked by hand** in ordinary Chrome on Windows on 2026-12-29, all passed: the three buttons on `fields.html` and in ChatGPT, **Paste anyway** in the email field, and an ordinary sentence pasted without a warning. The other fixes were tested by the harness only.
+
 `SPIKE_PART=1` and `SPIKE_PART=2`, each with its own `SPIKE_PORT`, run the harness as two halves side by side.
 
 ## Manual Chrome checklist (before merging or publishing)
