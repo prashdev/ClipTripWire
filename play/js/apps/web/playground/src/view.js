@@ -1,5 +1,7 @@
 import { DEFAULT_LIMITS } from "../../../../packages/core/src/limits.js";
+import { maskSpan } from "../../../../packages/core/src/mask.js";
 import { showInvisible } from "../../../../packages/core/src/show-invisible.js";
+export { maskSpan };
 export const TIMEOUT_MS = 250;
 const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low", info: "Info" };
 const n = (value) => value.toLocaleString("en-GB");
@@ -17,10 +19,6 @@ export function findingViews(findings) {
             where: span ? `Line ${n(span.line)}, column ${n(span.column)}` : "",
         };
     });
-}
-export function maskSpan(value, ruleId) {
-    const name = ruleId.slice(ruleId.indexOf(".") + 1);
-    return `[${name}, ${plural(Array.from(value).length, "character", "characters")}]`;
 }
 export function segments(text, findings, reveal) {
     const fits = (span) => !!span && span.start >= 0 && span.end <= text.length && span.start < span.end;

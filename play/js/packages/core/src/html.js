@@ -71,6 +71,22 @@ function finding(severity, regions, html) {
         sensitive: false,
     };
 }
+export function concealedText(html, finding) {
+    const { visible, hidden, regions } = readHtml(html);
+    let words = "";
+    let last = null;
+    for (const r of regions) {
+        if (!finding.spans.some((s) => s.start === r.start && s.end === r.end))
+            continue;
+        if (last && r.from > last.to && hidden.slice(last.to, r.from).trim() !== "")
+            words += " … ";
+        else if (last)
+            words += hidden.slice(last.to, r.from);
+        words += hidden.slice(r.from, r.to);
+        last = r;
+    }
+    return { hidden: squash(words), visible: squash(visible) };
+}
 export function visibleText(html) {
     return readHtml(html).visible.trim();
 }

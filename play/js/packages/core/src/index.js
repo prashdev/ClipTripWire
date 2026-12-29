@@ -1,6 +1,8 @@
 export { scan, rulePacks } from "./scan.js";
 export { applyRemedy } from "./remedy.js";
-export { scanHtml, visibleText, withoutHidden, HTML_RULE_ID } from "./html.js";
+export { scanHtml, concealedText, visibleText, withoutHidden, HTML_RULE_ID } from "./html.js";
+export { maskSpan } from "./mask.js";
+export { previewAround, previewStart } from "./preview.js";
 export { showInvisible } from "./show-invisible.js";
 export { DEFAULT_LIMITS } from "./limits.js";
 export { CoreError } from "./errors.js";
