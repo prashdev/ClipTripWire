@@ -49,6 +49,10 @@ function hidingAttributes(tag) {
     }
     return { style: style ?? "", hidden };
 }
+function linkTarget(tag) {
+    const m = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    return m ? decode(m[1] ?? m[2] ?? m[3] ?? "").trim() : null;
+}
 const near = (a, b) => a.every((v, i) => Math.abs(v - (b[i] ?? 0)) < 8);
 function hiddenAs(c) {
     if (c.hides)
@@ -65,7 +69,7 @@ function hiddenAs(c) {
         return { technique: "colour", onlyIfRisky: true };
     return null;
 }
-export function readHtml(html) {
+export function readHtml(html, tell) {
     let visible = "";
     let hidden = "";
     const regions = [];
@@ -87,6 +91,7 @@ export function readHtml(html) {
         else
             regions.push({ technique, start, end, from, to: hidden.length, onlyIfRisky });
         joined = true;
+        tell?.({ kind: "hidden", text, region: regions.length - 1 });
     };
     const addText = (start, end) => {
         if (end <= start)
@@ -96,10 +101,14 @@ export function readHtml(html) {
         const blank = text.trim() === "";
         if (how && !blank)
             addHidden(text, how.technique, how.onlyIfRisky, start, end);
-        else if (how)
+        else if (how) {
             hidden += joined ? " " : "";
+            if (joined)
+                tell?.({ kind: "hidden", text: " ", region: regions.length - 1 });
+        }
         else {
             visible += text;
+            tell?.({ kind: "seen", text });
             if (!blank)
                 joined = false;
         }
@@ -109,14 +118,18 @@ export function readHtml(html) {
             if (joined)
                 hidden += mark;
         }
-        else if (visible !== "" && !visible.endsWith("\n"))
+        else if (visible !== "" && !visible.endsWith("\n")) {
             visible += mark;
+            tell?.({ kind: "break", text: mark });
+        }
     };
     const popTo = (index) => {
         while (stack.length > index) {
             const f = stack.pop();
             if (f)
                 open.set(f.name, (open.get(f.name) ?? 1) - 1);
+            if (f?.name === "a")
+                tell?.({ kind: "link-end" });
         }
         context = stack[stack.length - 1]?.context ?? ROOT;
     };
@@ -196,6 +209,8 @@ export function readHtml(html) {
             closeNearest(SAME_AS[name] ?? [name], parents, 50);
         if (VOID.has(name))
             continue;
+        if (tell && name === "a")
+            tell({ kind: "link", href: linkTarget(html.slice(nameAt + name.length, end)) ?? "" });
         const { style, hidden: attribute } = hidingAttributes(html.slice(nameAt + name.length, end));
         let own = context;
         if (style !== "" || attribute) {

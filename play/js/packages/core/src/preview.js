@@ -6,7 +6,7 @@ import { CoreError } from "./errors.js";
 const CONTEXT = 40;
 const HEAD = 150;
 const TAIL = 60;
-const WINDOW = 2000;
+export const WINDOW = 2000;
 const MAX_MATCH = 4000;
 const BUDGET_MS = 250;
 const CREDENTIALS = [
@@ -18,7 +18,7 @@ const CREDENTIALS = [
 const LINK = /\b(https?|ftp):\/\/([^\s"'<>|;`\\]{1,1000})/gi;
 const BARE_HOST = /(?<![\w./\\@-])(?:[a-z0-9-]{1,63}\.){1,8}[a-z0-9-]{2,63}(?=[/:\s"'|;]|$)/gi;
 const whole = (s) => s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "");
-function findEdits(text) {
+export function findEdits(text, already = []) {
     let edits = [];
     const add = (edit) => {
         if (edit.start >= edit.end)
@@ -32,6 +32,8 @@ function findEdits(text) {
         edits = edits.filter((e) => !crossing.includes(e));
         edits.push(swallows ? edit : { start, end, text: `[hidden, ${characters(text.slice(start, end))}]`, masked: true });
     };
+    for (const e of already)
+        add({ ...e });
     const secrets = scan({ text }, { packs: ["secrets"], budgetMs: BUDGET_MS });
     if (secrets.status !== "complete")
         throw new CoreError("E_INPUT");
@@ -93,15 +95,7 @@ function findEdits(text) {
     }
     return edits.sort((a, b) => a.start - b.start);
 }
-export function previewAround(text, start, end, context = CONTEXT) {
-    if (start < 0 || end > text.length || start >= end)
-        throw new CoreError("E_INPUT");
-    const base = Math.max(0, start - WINDOW);
-    const last = Math.min(end, start + MAX_MATCH);
-    const near = text.slice(base, Math.min(text.length, last + WINDOW));
-    const edits = findEdits(near);
-    const from = start - base;
-    const to = last - base;
+export function drawer(text, edits) {
     const parts = [];
     const push = (kind, piece) => {
         if (piece === "")
@@ -120,14 +114,26 @@ export function previewAround(text, start, end, context = CONTEXT) {
             if (e.end <= cursor || e.start >= b)
                 continue;
             if (e.start > cursor)
-                push(kind, whole(near.slice(cursor, e.start)));
+                push(kind, whole(text.slice(cursor, e.start)));
             push(e.masked ? "masked" : kind, e.text);
             cursor = e.end;
         }
         if (cursor < b)
-            push(kind, whole(near.slice(cursor, b)));
+            push(kind, whole(text.slice(cursor, b)));
         cursor = Math.max(cursor, b);
     };
+    return { parts, push, emit };
+}
+export function previewAround(text, start, end, context = CONTEXT) {
+    if (start < 0 || end > text.length || start >= end)
+        throw new CoreError("E_INPUT");
+    const base = Math.max(0, start - WINDOW);
+    const last = Math.min(end, start + MAX_MATCH);
+    const near = text.slice(base, Math.min(text.length, last + WINDOW));
+    const edits = findEdits(near);
+    const from = start - base;
+    const to = last - base;
+    const { parts, push, emit } = drawer(near, edits);
     const lineStart = near.lastIndexOf("\n", from - 1) + 1;
     const nextLine = near.indexOf("\n", to);
     const lineEnd = nextLine === -1 ? near.length : nextLine;
