@@ -228,7 +228,7 @@ function hold(paste: Pick<Pending, "target" | "text" | "html" | "safer" | "findi
 function openWarning(p: Pending, said: string | null): WarningHandle {
   return showWarning({
     count: p.findings.length,
-    cards: explain(p.findings, p.text, p.html, p.safer !== null),
+    cards: explain(p.findings, { text: p.text, html: p.html, intoPlainField: p.target.kind === "field", safer: p.safer?.text ?? null }),
     note: said,
     safer: p.safer?.label ?? null,
     onChoice: (choice) => {

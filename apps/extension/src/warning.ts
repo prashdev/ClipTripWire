@@ -67,7 +67,13 @@ li>.sev{grid-column:2}
 li p{margin:0;line-height:1.4}
 .excerpt{margin-top:5px}
 .label{display:block;margin-bottom:3px;font-size:12px;font-weight:bold;color:var(--muted)}
-.clip{display:block;max-height:7.2em;overflow:auto;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font:13px/1.5 "Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.clip{display:block;overflow:hidden;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font:13px/1.5 "Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.excerpt:has(details[open])>.clip{display:none}
+.note{font-weight:normal}
+summary{display:inline-block;padding:4px 2px;font-size:13px;font-weight:bold;text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:var(--ink)}
+summary:focus-visible{outline:3px solid var(--alert);outline-offset:1px}
+details[open]>.clip{max-height:16em;overflow:auto}
+details p{margin-top:4px;font-size:13px}
 .clip mark{background:var(--risk);color:var(--ink);font-weight:bold;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 2px}
 .clip .masked{color:var(--muted);border-bottom:1px dashed var(--muted)}
 .change{margin-top:5px;color:var(--ink)}
@@ -109,11 +115,28 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, clas
 /** An excerpt as text nodes: the risky part in <mark>, and what is not shown set apart. Never markup. */
 function excerptView(excerpt: Excerpt): HTMLElement {
   const box = make("div", undefined, "excerpt");
-  const clip = make("span", undefined, "clip");
-  for (const part of excerpt.parts) {
-    clip.append(part.kind === "risk" ? make("mark", part.text) : make("span", part.text, part.kind === "masked" ? "masked" : undefined));
+  const clip = (parts: Excerpt["parts"]) => {
+    const view = make("span", undefined, "clip");
+    for (const part of parts) {
+      if (part.kind !== "risk") view.append(make("span", part.text, part.kind === "masked" ? "masked" : undefined));
+      // Colour alone does not tell a screen reader where the highlight is.
+      else view.append(make("span", " [highlighted: ", "sr"), make("mark", part.text), make("span", "] ", "sr"));
+    }
+    return view;
+  };
+  const label = make("span", excerpt.label, "label");
+  if (excerpt.note && excerpt.parts.length > 0) label.append(make("span", ` ${excerpt.note}`, "note"));
+  box.append(label);
+  if (excerpt.parts.length > 0) box.append(clip(excerpt.parts));
+  else if (excerpt.note) box.append(make("p", excerpt.note));
+  if (excerpt.full) {
+    const more = make("details");
+    const handle = make("summary", "Show more");
+    handle.append(make("span", ` of: ${excerpt.label}`, "sr"));
+    more.append(handle, clip(excerpt.full));
+    if (excerpt.notShown) more.append(make("p", `${excerpt.notShown.toLocaleString("en-GB")} more characters are not shown here.`));
+    box.append(more);
   }
-  box.append(make("span", excerpt.label, "label"), clip);
   return box;
 }
 
@@ -258,7 +281,12 @@ export function showWarning(options: WarningOptions): WarningHandle {
   document.documentElement.append(host);
   dialog.showModal();
   // A list that scrolls must be reachable with the keyboard alone.
-  if (list.scrollHeight > list.clientHeight) list.tabIndex = 0;
+  const reach = () => {
+    if (list.scrollHeight > list.clientHeight) list.tabIndex = 0;
+    for (const clip of list.querySelectorAll<HTMLElement>(".clip")) if (clip.scrollHeight > clip.clientHeight) clip.tabIndex = 0;
+  };
+  reach();
+  for (const more of list.querySelectorAll("details")) more.addEventListener("toggle", reach);
   cancel.focus();
   observer.observe(dialog);
   requestAnimationFrame(tick);
