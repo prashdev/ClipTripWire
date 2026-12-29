@@ -47,8 +47,8 @@ interface Site {
 let site: Site | null = null;
 /** The frame holding the paused paste the popup shows; 0 is the page itself. */
 let pausedFrame = 0;
-/** When the test harness opens this page in a tab, it names the page it stands for. */
-const harnessUrl = new URLSearchParams(location.search).get("tabUrl");
+/** Replaced by the test build only: the harness opens this page in a tab and names the page it stands for. */
+const harnessUrl = null as string | null;
 
 async function findTab(): Promise<chrome.tabs.Tab | undefined> {
   if (harnessUrl) return (await chrome.tabs.query({ url: harnessUrl }))[0];

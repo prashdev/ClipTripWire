@@ -8,9 +8,9 @@
 // and the detector core are joined into one classic script by
 // tools/build/classic-bundle.ts.
 //
-// The test build differs in two ways only: the content script keeps scan
+// The test build differs in three ways only: the content script keeps scan
 // timings and insertion results in its isolated world for the harness to
-// read, and the manifest is granted one test host (http://granted.test/*) at
+// read, the popup can be told which page it stands for, and the manifest is granted one test host (http://granted.test/*) at
 // install, because a headless browser cannot click Chrome's permission prompt.
 //
 // The build fails if the manifest asks for anything outside the permission
@@ -106,6 +106,11 @@ export function buildExtension(outDir: string, test = false): string[] {
       const flag = "const TEST_HOOKS = false;";
       if (!code.includes(flag)) throw new Error("test build: TEST_HOOKS flag not found");
       code = code.replace(flag, "const TEST_HOOKS = true;");
+    }
+    if (name === "popup" && test) {
+      const line = "const harnessUrl = null;";
+      if (!code.includes(line)) throw new Error("test build: harnessUrl line not found");
+      code = code.replace(line, 'const harnessUrl = new URLSearchParams(location.search).get("tabUrl");');
     }
     writeFileSync(join(outDir, `${name}.js`), code, "utf8");
   }

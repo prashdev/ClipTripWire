@@ -591,6 +591,11 @@ async function schemeScenarios(): Promise<void> {
   const s = await open(`${GRANTED}/fields.html`);
   const set = await open(`chrome-extension://${extensionId}/options.html`);
   await page(set, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.scripting.registerContentScripts([${script(`site-${HTTPS}`)}]); await chrome.storage.local.set({ sites: [${JSON.stringify(HTTPS)}] }); })()`);
+  // The test build has no access to the https version, as if it had been removed in Chrome.
+  await reload(set);
+  await sleep(300);
+  const listed = String(await page(set, `document.getElementById("sites").textContent`));
+  record("options: access removed in Chrome", "granted.test", listed.includes("Not checked: access was removed in Chrome"), `"${listed}"`);
   await reload(s);
   let pop = await openPopup(PAGE_MATCH);
   let view = await popupView(pop);

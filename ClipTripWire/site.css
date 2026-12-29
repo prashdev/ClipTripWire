@@ -108,3 +108,11 @@ ol.timeline{list-style:none;padding:0}
 @media(max-width:395px){
   .band .wrap{font-size:13px}
 }
+
+/* The extension's privacy policy (privacy/index.html): plain reading, no script. */
+.policy{max-width:44rem;padding:48px 0 64px}
+.policy h1{font-size:clamp(32px,5vw,46px);line-height:1.08;letter-spacing:-.05em;margin:0 0 12px}
+.policy h2{font-size:25px;line-height:1.2;letter-spacing:-.035em;margin:38px 0 10px}
+.policy p,.policy li{max-width:none}
+.policy li{margin:8px 0}
+.policy .muted{color:#525252;margin:0 0 26px}

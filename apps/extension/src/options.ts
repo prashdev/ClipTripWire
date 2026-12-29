@@ -30,6 +30,12 @@ async function drawSites(): Promise<void> {
     remove.textContent = "Remove";
     remove.setAttribute("aria-label", `Remove ${siteName(pattern)}`);
     remove.addEventListener("click", () => void removeSite(pattern));
+    if (!(await chrome.permissions.contains({ origins: [pattern] }))) {
+      const off = document.createElement("span");
+      off.className = "no-access";
+      off.textContent = "Not checked: access was removed in Chrome";
+      name.append(document.createElement("br"), off);
+    }
     item.append(name, remove);
     sitesList.append(item);
   }
