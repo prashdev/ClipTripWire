@@ -246,8 +246,8 @@ async function clickSelector(sessionId: string, selector: string): Promise<boole
 async function openPopup(pageMatch: string): Promise<string> {
   const popup = await open(`chrome-extension://${extensionId}/popup.html?tabUrl=${encodeURIComponent(pageMatch)}`);
   await sleep(500);
-  // The first popup of a fresh browser can take longer to fill in its state.
-  for (let i = 0; i < 25; i++) {
+  // The first popup of a fresh browser can take longer on a busy machine.
+  for (let i = 0; i < 100; i++) {
     const { state, paused } = await popupView(popup);
     if (state !== "" || paused) break;
     await sleep(100);

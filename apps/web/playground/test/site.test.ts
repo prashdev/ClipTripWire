@@ -83,7 +83,8 @@ describe("live and planned claims", () => {
 
   it("the extension is presented as a beta that is not yet in the Chrome Web Store, checked by hand", () => {
     const section = /<section[^>]*id="extension"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
-    assert.match(section, /Version 0\.1\.0 beta 2/);
+    const { version } = JSON.parse(readText("apps/extension/manifest.json")) as { version: string };
+    assert.ok(section.includes(`Version ${releaseName(version).replace("-beta.", " beta ")}`), "names the manifest's version");
     assert.match(section, /not the Chrome Web Store/);
     assert.match(section, /Load unpacked/);
     assert.match(section, /Monaco/);
