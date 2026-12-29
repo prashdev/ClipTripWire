@@ -146,3 +146,6 @@ declare var process: {
   env: Record<string, string | undefined>;
   cwd(): string;
 };
+
+/** Decodes base64; built into Node. */
+declare function atob(data: string): string;

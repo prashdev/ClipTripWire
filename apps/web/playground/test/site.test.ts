@@ -242,6 +242,54 @@ for (const [name, html] of Object.entries(PAGES)) {
   });
 }
 
+describe("the extension's privacy policy page", () => {
+  const html = readText("ClipTripWire/privacy/index.html");
+  const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+  it("has a strict content security policy, no script and only allowed links", () => {
+    assert.deepEqual(checkCsp(html), []);
+    assert.deepEqual(checkHtml(html), []);
+    assert.doesNotMatch(html, /<script/);
+  });
+
+  it("says what is read, stored and sent, and includes the store's Limited Use statement", () => {
+    for (const h of ["What it reads", "What it does with it", "What it stores", "What it sends or shares", "Limited use"]) assert.ok(html.includes(`<h2>${h}</h2>`), h);
+    assert.match(text, /complies with the Chrome Web Store User Data Policy, including the Limited Use requirements/);
+    assert.match(text, /makes no network requests/);
+    assert.match(text, /Last updated \d{1,2} [A-Z][a-z]+ \d{4}/);
+  });
+
+  it("covers the extension as it is, with no future plans", () => {
+    assert.doesNotMatch(text, /\broadmap\b|\bplanned\b|\bupcoming\b|coming soon|\bnot yet\b|tray app|history feature/i);
+  });
+
+  it("is the address given in the store listing", () => {
+    const url = /<link rel="canonical" href="([^"]*)">/.exec(html)?.[1] ?? "";
+    assert.equal(url, `${SITE}privacy/`);
+    assert.ok(readText("docs/store/listing.md").includes(`\`${url}\``));
+  });
+});
+
+describe("the store listing draft", () => {
+  const listing = readText("docs/store/listing.md");
+  const manifest = JSON.parse(readText("apps/extension/manifest.json")) as { description: string; permissions: string[] };
+
+  it("quotes the manifest's summary and explains every permission", () => {
+    assert.ok(listing.includes(manifest.description));
+    for (const p of manifest.permissions) assert.ok(listing.includes(`**Why it needs \`${p}\`:**`), p);
+  });
+
+  it("has the images it names, at the sizes the store takes", () => {
+    const names = [...listing.matchAll(/\| `([\w-]+\.png)` \|/g)].map((m) => m[1] ?? "");
+    assert.equal(names.length, 6);
+    for (const name of names) {
+      const png = readFileSync(join(ROOT, "docs", "store", "images", name));
+      const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+      assert.deepEqual([view.getUint32(16), view.getUint32(20)], name.startsWith("promo") ? [440, 280] : [1280, 800], name);
+    }
+  });
+});
+
 describe("site assets", () => {
   it("has a 1200 by 630 PNG preview image", () => {
     const png = readFileSync(join(ROOT, "ClipTripWire", "og.png"));

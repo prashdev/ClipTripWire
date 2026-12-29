@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- SYNTHETIC: a made-up chat page, the backdrop for the store screenshots
+     (store-shots.ts). It is not a real product, and nothing in it is real. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Example chat</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:grid;grid-template-columns:200px 1fr;background:#fff;color:#1f2328;font:15px/1.5 Arial,Helvetica,sans-serif}
+  aside{background:#f4f5f7;border-right:1px solid #dfe2e6;padding:20px 16px}
+  aside b{display:block;font-size:17px;margin-bottom:18px}
+  aside p{margin:0 0 6px;padding:8px 10px;border-radius:8px;color:#4b5563;font-size:14px}
+  aside p.on{background:#e4e7eb;color:#1f2328}
+  main{display:grid;grid-template-rows:1fr auto;padding:24px 34px;min-width:0}
+  .talk{display:grid;gap:14px;align-content:start}
+  .talk p{margin:0;max-width:30rem;padding:11px 15px;border-radius:14px;background:#f4f5f7}
+  .talk p.me{justify-self:end;background:#dfe9f8}
+  #box{min-height:84px;border:1px solid #b9c0c8;border-radius:14px;padding:13px 15px;outline:none}
+  #src{position:absolute;left:-9999px}
+</style>
+</head>
+<body>
+<aside><b>Example chat</b><p class="on">Deploy problem</p><p>Release notes</p><p>Meeting summary</p></aside>
+<main>
+  <div class="talk"><p class="me">My deploy fails at the upload step. Can you help?</p><p>Yes. Paste the settings and the command you ran, and I will take a look.</p></div>
+  <div id="box" contenteditable="true" role="textbox" aria-label="Message"></div>
+</main>
+<textarea id="src" aria-label="copy source"></textarea>
+</body>
+</html>
