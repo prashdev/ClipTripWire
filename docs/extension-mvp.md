@@ -34,10 +34,11 @@ Not built, as asked: telemetry, accounts, rule downloads, allowlists, store asse
 
 ## What is stored
 
-`chrome.storage.local` only, as two keys:
+`chrome.storage.local` only, as three keys:
 
 - `sites`: the host patterns turned on, for example `["https://example.com/*"]`.
 - `packs`: which rule packs are off, for example `{ "commands": false }`.
+- `exceptions` (added after beta 4): sites the user trusts and rules they ignore on a site, by exact origin ([architecture](architecture.md) 7.4, D19).
 
 No clip content, no findings, no history, nothing synced. The browser harness read the storage after a flagged paste: it held only `{"sites":["http://granted.test/*"]}`.
 
@@ -84,7 +85,7 @@ Released in beta 4. A review before the Chrome Web Store found four bugs in beta
 
 **Checked by hand** in ordinary Chrome on Windows on 2026-12-29, all passed: the three buttons on `fields.html` and in ChatGPT, **Paste anyway** in the email field, and an ordinary sentence pasted without a warning. The other fixes were tested by the harness only.
 
-`SPIKE_PART=1`, `2` and `3`, each with its own `SPIKE_PORT`, run the harness in three parts side by side.
+`SPIKE_PART=1`, `2` and `3`, each with its own `SPIKE_PORT`, run the harness in three parts side by side. Part 1 holds the scan-time check, which needs a quiet machine: if it fails there, run that part alone before believing it.
 
 ## Manual Chrome checklist (before merging or publishing)
 

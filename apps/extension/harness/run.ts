@@ -62,7 +62,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- local test server ---------------------------------------------------------
 
-const server = createServer((req, res) => {
+const serve = (req: { url?: string }, res: { writeHead(status: number, headers?: Record<string, string>): { end(): void }; end(body: unknown): void }) => {
   const name = (req.url ?? "/").split("?")[0]?.replace(/^\/+/, "") || "fields.html";
   const file = join(PAGES, name);
   if (!/^[a-z-]+\.html$/.test(name) || !existsSync(file)) {
@@ -71,7 +71,11 @@ const server = createServer((req, res) => {
   }
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(readFileSync(file));
-});
+};
+const server = createServer(serve as never);
+/** The same host on another port: covered by the same site access, but another origin. */
+const OTHER_PORT = PORT + 100;
+const neighbour = createServer(serve as never);
 
 // ---- browser helpers -----------------------------------------------------------
 
@@ -206,7 +210,13 @@ async function warning(sessionId: string): Promise<{ host: Node; buttons: Map<st
       let dialog: number | null = null;
       if (shadow) {
         walk(shadow, (x) => {
-          if (x.nodeName === "BUTTON") buttons.set(textOf(x), x.nodeId);
+          if (x.nodeName !== "BUTTON") return;
+          // Several can say the same, such as Undo: keep each, in order.
+          let label = textOf(x);
+          while (buttons.has(label)) label += "\u0000";
+          buttons.set(label, x.nodeId);
+        });
+        walk(shadow, (x) => {
           if (x.nodeName === "DIALOG") dialog = x.nodeId;
         });
       }
@@ -229,7 +239,11 @@ async function click(sessionId: string, nodeId: number): Promise<void> {
 
 async function choose(sessionId: string, label: string): Promise<boolean> {
   const w = await warning(sessionId);
-  const id = w ? [...w.buttons].find(([text]) => text.startsWith(label))?.[1] : undefined;
+  let id: number | undefined;
+  for (const [text, nodeId] of w?.buttons ?? []) {
+    if (id !== undefined || !text.startsWith(label)) continue;
+    if (await browser.send("DOM.getBoxModel", { nodeId }, sessionId).then(() => true, () => false)) id = nodeId; // drawn, not hidden
+  }
   if (id === undefined) return false;
   if (label !== "Cancel") await sleep(300); // a paste click counts only once the warning has been in plain view
   await click(sessionId, id);
@@ -245,6 +259,7 @@ async function clickSelector(sessionId: string, selector: string): Promise<boole
   const { root } = await browser.send("DOM.getDocument", { depth: -1 }, sessionId);
   const { nodeId } = await browser.send("DOM.querySelector", { nodeId: root.nodeId, selector }, sessionId);
   if (!nodeId) return false;
+  await browser.send("DOM.scrollIntoViewIfNeeded", { nodeId }, sessionId).catch(() => undefined);
   await click(sessionId, nodeId);
   return true;
 }
@@ -678,13 +693,124 @@ async function explainScenarios(): Promise<void> {
     await sleep(300);
     const box = await inDialog(`
       const d = this.getBoundingClientRect();
-      const inside = [...this.querySelectorAll("button")].map((b) => b.getBoundingClientRect()).every((r) => r.top >= d.top && r.bottom <= Math.min(d.bottom, innerHeight) && r.right <= d.right);
+      const inside = [...this.querySelectorAll(".buttons button")].map((b) => b.getBoundingClientRect()).every((r) => r.top >= d.top && r.bottom <= Math.min(d.bottom, innerHeight) && r.right <= d.right);
       return { fits: d.top >= 0 && d.bottom <= innerHeight + 1 && d.right <= innerWidth + 1, inside, sideways: this.scrollWidth > this.clientWidth, letters: this.textContent.length };
     `);
     record("explanations: choices stay in reach", name, !!box && box.fits && !box.sideways && box.letters < 4000 && (width < 400 || box.inside), JSON.stringify(box));
     record("explanations: choices work", name, (await choose(s, "Cancel")) && !(await warning(s)), "Cancel closed the warning");
   }
   await browser.send("Emulation.clearDeviceMetricsOverride", {}, s);
+  await closeSession(s);
+}
+
+/** Exceptions as text with their fields in a fixed order, which Chrome's storage does not keep. */
+function exceptionText(value: Json | null | undefined): string {
+  return value ? JSON.stringify({ trusted: value["trusted"], ignored: value["ignored"] }) : "null";
+}
+
+/** Ignoring a rule and trusting a site: from the warning, the popup and settings, for one exact origin, and undone from each. */
+async function trustScenarios(): Promise<void> {
+  const NEIGHBOUR = `http://granted.test:${OTHER_PORT}`;
+  const s = await open(`${GRANTED}/fields.html`);
+  const set = await open(`chrome-extension://${extensionId}/options.html`);
+  const stored = async () => exceptionText(((await page(set, `chrome.storage.local.get("exceptions")`)) as Json)["exceptions"]);
+  const none = JSON.stringify({ trusted: [], ignored: {} });
+  /** Pastes, and says whether it was paused. Cancels the warning, unless told to keep it. */
+  const paused = async (text: string, tab = s, keep = false): Promise<boolean> => {
+    await browser.send("Page.bringToFront", {}, tab);
+    await page(tab, "__reset()");
+    await paste(tab, "ta", text);
+    const w = !!(await warning(tab));
+    if (w && !keep) await choose(tab, "Cancel");
+    return w;
+  };
+
+  // Paste anyway must teach it nothing.
+  await paused(COMMAND, s, true);
+  await choose(s, "Paste anyway");
+  record("trust: Paste anyway", "stores nothing, next paste still warns", (await stored()) === "null" && (await paused(COMMAND)), `stored=${await stored()}`);
+
+  // Ignore a rule, undo it at once, then ignore it again.
+  await paused(COMMAND, s, true);
+  await choose(s, "Ignore this rule on this site");
+  const made = await stored();
+  const waiting = !!(await warning(s)) && String(await page(s, `__value("ta")`)) === "";
+  await choose(s, "Undo");
+  record("trust: ignore a rule and undo it in the warning", "command", made === JSON.stringify({ trusted: [], ignored: { [GRANTED]: ["command.download-and-run"] } }) && waiting && (await stored()) === none, `stored=${made}, paste still waiting=${waiting}, after undo=${await stored()}`);
+  await choose(s, "Ignore this rule on this site");
+  await choose(s, "Cancel");
+  const near = await open(`${NEIGHBOUR}/fields.html`);
+  const after = { rule: await paused(COMMAND), secret: await paused(SECRET), otherCommand: await paused("rm -rf /"), otherPort: await paused(COMMAND, near) };
+  record("trust: ignored rule", "this rule and origin only", !after.rule && after.secret && after.otherCommand && after.otherPort, `paused: ${JSON.stringify(after)}`);
+  let pop = await openPopup(PAGE_MATCH);
+  let view = await popupView(pop);
+  const toldRule = view.text.includes(`Ignored on ${GRANTED}: Downloads a script and runs it straight away.`);
+  await clickSelector(pop, "#exception-list button");
+  await sleep(400);
+  record("trust: popup shows an ignored rule and undoes it", "granted.test", toldRule && (await stored()) === none && (await paused(COMMAND)), `shown=${toldRule}, after undo=${await stored()}`);
+  await closeSession(pop);
+
+  // A cover over the warning must not get the site trusted.
+  await paused(COMMAND, s, true);
+  await page(s, `(() => { const d = document.createElement("div"); d.popover = "manual"; d.id = "cover"; d.style.cssText = "position:fixed;margin:0;border:0;background:#fff;pointer-events:none;inset:0;width:100vw;height:100vh"; document.body.append(d); d.showPopover(); })()`);
+  await sleep(600);
+  await choose(s, "Trust this site");
+  await choose(s, "Ignore this rule on this site");
+  record("trust: page covers the warning", "clicks passed through", (await stored()) === none, `stored=${await stored()}`);
+  await page(s, `document.getElementById("cover").remove()`);
+  await sleep(700);
+
+  // Trust, undo, trust.
+  await choose(s, "Trust this site");
+  const asked = await stored();
+  await choose(s, "Yes, trust it");
+  const trusted = await stored();
+  await choose(s, "Undo");
+  record("trust: trust a site and undo it in the warning", "asks first", asked === none && trusted === JSON.stringify({ trusted: [GRANTED], ignored: {} }) && (await stored()) === none, `before the answer=${asked}, after=${trusted}, after undo=${await stored()}`);
+  await choose(s, "Trust this site");
+  await choose(s, "Yes, trust it");
+  await choose(s, "Cancel");
+  const there = { here: await paused(SECRET), otherPort: await paused(SECRET, near) };
+  record("trust: trusted site", "this origin only", !there.here && there.otherPort && String(await page(s, `__value("ta")`)) === SECRET, `paused: ${JSON.stringify(there)}`);
+  pop = await openPopup(PAGE_MATCH);
+  view = await popupView(pop);
+  const pill = String(await page(pop, `document.getElementById("mode").textContent`));
+  const toldTrust = pill === "Trusted" && view.text.includes(`You trust ${GRANTED}, so pastes there are not checked.`);
+  await clickSelector(pop, "#exception-list button");
+  await sleep(400);
+  record("trust: popup shows a trusted site and undoes it", "granted.test", toldTrust && (await stored()) === none && (await paused(SECRET)), `pill="${pill}", after undo=${await stored()}`);
+
+  // From the popup, and away in settings.
+  await browser.send("Page.bringToFront", {}, pop);
+  await clickSelector(pop, "#trust");
+  await sleep(200);
+  const popupAsked = await stored();
+  await clickSelector(pop, "#trust-yes");
+  await sleep(500);
+  const fromPopup = !(await paused(SECRET));
+  await closeSession(pop);
+  await browser.send("Page.bringToFront", {}, set);
+  await sleep(300);
+  const listed = String(await page(set, `document.getElementById("trusted").textContent`));
+  await clickSelector(set, "#trusted button");
+  await sleep(400);
+  const gone = !(await page(set, `document.getElementById("no-trusted").hidden`));
+  record("trust: made in the popup, removed in settings", "granted.test", popupAsked === none && fromPopup && listed.startsWith(GRANTED) && gone && (await paused(SECRET)), `listed="${listed}", warns again after Remove`);
+
+  // Nothing from any paste may be in storage, and turning the site off forgets its exceptions.
+  await paused(SECRET_WITH_CANARY, s, true);
+  await choose(s, "Ignore this rule on this site");
+  await choose(s, "Cancel");
+  const all = await extensionStorage(set);
+  record("trust: storage holds origins and rule IDs only", "marker-string test", all.includes("secret.url-password") && !all.includes(CANARY.slice(0, 8)) && !/postgres|db\.example|deploy/.test(all), all);
+  pop = await openPopup(PAGE_MATCH);
+  await clickSelector(pop, "#disable");
+  await sleep(500);
+  record("trust: turning the site off", "forgets its exceptions", (await stored()) === none, `stored=${await stored()}`);
+  await closeSession(pop);
+  await enableViaPopup(PAGE_MATCH);
+  await closeSession(near);
+  await closeSession(set);
   await closeSession(s);
 }
 
@@ -777,6 +903,7 @@ async function schemeScenarios(): Promise<void> {
 async function main(): Promise<void> {
   if (!existsSync(join(EXTENSION, "manifest.json"))) throw new Error("build the test extension first: node tools/build/extension.ts --test");
   await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => neighbour.listen(OTHER_PORT, "127.0.0.1", () => r()));
   const profile = mkdtempSync(join(tmpdir(), "ctw-spike-"));
   browser = launch(profile);
   try {
@@ -790,6 +917,7 @@ async function main(): Promise<void> {
       await enableViaPopup(PAGE_MATCH);
       await closeSession(first);
       await explainScenarios();
+      await trustScenarios();
       if (PART === "3") return;
       const settings = await open(`chrome-extension://${extensionId}/options.html`);
       await page(settings, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.storage.local.clear(); })()`);
@@ -1132,6 +1260,10 @@ async function main(): Promise<void> {
     if (w) await choose(s, "Cancel");
 
     // P9: browser restart with the same profile.
+    const kept = { trusted: ["https://chat.example.com"], ignored: { [GRANTED]: ["command.download-and-run"] } };
+    const settings = await open(`chrome-extension://${extensionId}/options.html`);
+    await page(settings, `chrome.storage.local.set({ exceptions: ${JSON.stringify(kept)} })`);
+    await sleep(500);
     await browser.close();
     isolated.clear();
     browser = launch(profile);
@@ -1154,9 +1286,25 @@ async function main(): Promise<void> {
     w = await warning(s);
     record("P9 browser restart", "same profile", back ? !!w : null, back ? `extension present after restart; registration survived=${!!w}; state=${JSON.stringify(probe)}` : "not testable here: an extension loaded through the DevTools protocol is not kept across a restart, so this needs a manual run with the extension loaded from edge://extensions");
     if (w) await choose(s, "Cancel");
+
+    // The settings themselves are in the profile. Load the same folder again, which gives the same ID, and look.
+    const back2 = String((await browser.send("Extensions.loadUnpacked", { path: EXTENSION }))["id"]);
+    await sleep(1000);
+    const again2 = await open(`chrome-extension://${back2}/options.html`);
+    const survived = (await page(again2, `chrome.storage.local.get(null)`)) as Json;
+    const shownAgain = String(await page(again2, `document.getElementById("trusted").textContent + document.getElementById("ignored").textContent`));
+    await reload(s);
+    await paste(s, "ta", COMMAND);
+    const quiet = !(await warning(s));
+    await page(s, "__reset()");
+    await paste(s, "ta", SECRET);
+    const loud = !!(await warning(s));
+    record("settings survive a browser restart", "same profile", back2 === extensionId && exceptionText(survived["exceptions"]) === exceptionText(kept) && shownAgain.includes("https://chat.example.com") && quiet && loud, `stored=${exceptionText(survived["exceptions"])} ignored rule still ignored=${quiet} other rules still warn=${loud}`);
+    if (loud) await choose(s, "Cancel");
   } finally {
     await browser.close();
     server.close();
+    neighbour.close();
     rmSync(profile, { recursive: true, force: true });
   }
 

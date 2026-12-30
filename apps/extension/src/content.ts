@@ -15,8 +15,10 @@ import { applyRemedy, rulePacks, scan, scanHtml, visibleText, withoutHidden } fr
 import type { Finding, HtmlResult, ScanResult } from "../../../packages/core/src/index.ts";
 import { capture, insert, refocus, release, type PasteTarget } from "./insert.ts";
 import { explain } from "./explain.ts";
+import { titleOf } from "./titles.ts";
 import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
-import { PACKS_KEY, enabledPackIds } from "./settings.ts";
+import { NO_EXCEPTIONS, readExceptions, siteOrigin, withIgnored, withTrust, type Exceptions } from "./exceptions.ts";
+import { EXCEPTIONS_KEY, PACKS_KEY, changeExceptions, enabledPackIds } from "./settings.ts";
 
 /** Replaced with true by the test build only, to expose timings to the harness. */
 const TEST_HOOKS = false;
@@ -55,6 +57,9 @@ export interface PageState {
   /** True when this script started before any page script, at document_start. */
   full: boolean;
   paused: PausedView | null;
+  /** This page's exact origin, or null when it has none, and the rules ignored on it. */
+  origin: string | null;
+  ignored: { ruleId: string; title: string }[];
 }
 
 interface Pending {
@@ -80,6 +85,14 @@ const g = globalThis as unknown as ClipTripwireGlobal;
 const ours = new WeakSet<Event>();
 /** Packs to run. Null until settings load: then every bundled pack runs. */
 let packs: string[] | null = null;
+/** This frame's own origin. A frame that takes its parent's, such as about:blank, has the parent's here too. */
+const ORIGIN = siteOrigin(window.origin);
+/** What the user chose not to be warned about. None until settings load, so that a paste is never let through on a guess. */
+let exceptions: Exceptions = NO_EXCEPTIONS;
+const trusted = () => ORIGIN !== null && exceptions.trusted.includes(ORIGIN);
+const ignoredHere = () => (ORIGIN === null ? [] : (exceptions.ignored[ORIGIN] ?? []));
+/** Findings without those of rules ignored on this origin. The rules still run, so ignoring one changes nothing about the others. */
+const heeded = (findings: readonly Finding[]) => findings.filter((f) => !ignoredHere().includes(f.ruleId));
 let pending: Pending | null = null;
 let noticed: FindingView[] = [];
 
@@ -104,13 +117,14 @@ function saferVersion(
     // Start from the plain text without what the HTML hides. The HTML itself is never put back.
     current = withoutHidden(text, hiddenIn, { ...options, budgetMs: PAUSED_BUDGET_MS });
     if (current !== text) left = scan({ text: current }, { ...options, budgetMs: PAUSED_BUDGET_MS }).findings;
+    left = heeded(left);
     done.push("hidden text left out");
   }
   for (const kind of SAFER_STEPS) {
     if (!left.some((f) => f.remedies.includes(kind))) continue;
     const result = applyRemedy(current, left, kind, { ...options, budgetMs: PAUSED_BUDGET_MS });
     current = result.text;
-    left = result.rescan.findings;
+    left = heeded(result.rescan.findings);
     done.push({ redact: "secrets redacted", defang: "commands defanged", clean: "hidden characters removed" }[kind]);
   }
   if (done.length === 0 || (current === text && hiddenIn === null)) return null;
@@ -231,16 +245,39 @@ function openWarning(p: Pending, said: string | null): WarningHandle {
     cards: explain(p.findings, { text: p.text, html: p.html, intoPlainField: p.target.kind === "field", safer: p.safer?.text ?? null }),
     note: said,
     safer: p.safer?.label ?? null,
+    site: ORIGIN === null ? null : {
+      origin: ORIGIN,
+      ignore: (ruleId, on) => save((e) => withIgnored(e, ORIGIN, ruleId, on)),
+      trust: (on) => save((e) => withTrust(e, ORIGIN, on)),
+    },
     onChoice: (choice) => {
       if (pending === p) resolve(choice, false);
     },
   });
 }
 
+/** Stores an exception the user made or undid. It applies from the next paste; the paused one still waits for a choice. */
+async function save(change: (e: Exceptions) => Exceptions): Promise<boolean> {
+  try {
+    exceptions = await changeExceptions(change);
+    return true;
+  } catch {
+    return false; // the extension was reloaded or removed
+  }
+}
+
+function forgetNoticed(): void {
+  if (noticed.length === 0) return;
+  noticed = [];
+  signal("cleared");
+}
+
 function onPaste(event: ClipboardEvent): void {
   // Pastes a page script makes up are not the user's, and insert nothing by
   // themselves; the ones this script dispatches carry the user's choice.
   if (!event.isTrusted || ours.has(event)) return;
+  // On a site the user trusts, the paste is not even read.
+  if (trusted()) return forgetNoticed();
   try {
     check(event);
   } catch {
@@ -307,10 +344,9 @@ function check(event: ClipboardEvent): void {
   }
   if (TEST_HOOKS) g.__cliptripwireTest?.scans.push(performance.now() - started);
 
-  if (noticed.length > 0) {
-    noticed = [];
-    signal("cleared");
-  }
+  forgetNoticed();
+  result = { ...result, findings: heeded(result.findings) };
+  htmlResult = { ...htmlResult, findings: heeded(htmlResult.findings) };
   const findings = [...htmlResult.findings, ...result.findings];
   // A paste that could not be fully checked always asks, whatever was found.
   const interrupts = result.status !== "complete" || htmlResult.status !== "complete" || findings.some(pauses);
@@ -330,6 +366,8 @@ function state(): PageState {
   return {
     noticed,
     full: FULL,
+    origin: ORIGIN,
+    ignored: ignoredHere().map((ruleId) => ({ ruleId, title: titleOf(ruleId) })),
     paused: p
       ? {
           hidden: p.hidden,
@@ -352,8 +390,13 @@ if (!g.__cliptripwire) {
   window.addEventListener("pagehide", () => {
     if (pending?.hidden || noticed.length > 0) signal("cleared");
   });
-  void chrome.storage.local.get(PACKS_KEY).then((stored) => applySettings(stored[PACKS_KEY]), () => undefined);
+  void chrome.storage.local.get([PACKS_KEY, EXCEPTIONS_KEY]).then((stored) => {
+    applySettings(stored[PACKS_KEY]);
+    exceptions = readExceptions(stored[EXCEPTIONS_KEY]);
+  }, () => undefined);
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && PACKS_KEY in changes) applySettings(changes[PACKS_KEY]?.newValue);
+    if (area !== "local") return;
+    if (PACKS_KEY in changes) applySettings(changes[PACKS_KEY]?.newValue);
+    if (EXCEPTIONS_KEY in changes) exceptions = readExceptions(changes[EXCEPTIONS_KEY]?.newValue);
   });
 }

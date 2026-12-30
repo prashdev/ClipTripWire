@@ -196,7 +196,7 @@ Leaving the text out of a finding is not enough. The metadata reveals content on
 So everything in a finding, including rule IDs, offsets, lengths, `facts`, counts and per-clip timings, is treated with the same care as clip content:
 
 - **Not logged by default.** Shipped builds contain no logging of findings or any part of them: not to the console, not to a file, not to the Windows event log.
-- **Not stored by default.** No finding, and nothing derived from one, is written to `chrome.storage`, `localStorage`, IndexedDB, cookies, files, the registry or a settings file.
+- **Not stored by default.** Except for a rule ID the user chooses to ignore on a site (D19), no finding, and nothing derived from one, is written to `chrome.storage`, `localStorage`, IndexedDB, cookies, files, the registry or a settings file.
 - **Not in errors.** Errors raised by the engine carry a fixed code, such as `E_PACK_INVALID`, `E_REMEDY_UNSUPPORTED` or `E_INPUT`, and nothing else: no rule ID, offset, length or text.
 - **Dropped with the clip.** A surface holds findings only while the warning is on screen, then discards them along with the clip.
 - **Synthetic data is the exception.** Tests and the evaluation runner may record findings in full, because their input is synthetic (section 10).
@@ -541,6 +541,7 @@ The results, including failures, are written up in [`docs/extension-spike.md`](e
 - If the page hides, covers or removes the warning, in the page itself or in a frame, the paste stays paused and the popup offers the choice ([Step 9](extension-mvp.md)). A click in the warning that would paste is ignored while anything is drawn over it.
 - If a check crashes, the paste is paused, never let through. The warning says so in fixed words; the error is dropped unread, because it could hold clip text.
 - `http` and `https` versions of a site are separate: each has its own access, registration and entry in settings.
+- **Exceptions (D19).** The user can ignore one rule on one site, or trust a site. Each is keyed by exact origin (scheme, host and port), read from the frame's own `window.origin`; a sandboxed frame has none and is offered neither. An ignored rule still runs, and its findings are dropped afterwards, so no other rule changes. On a trusted origin the paste is not read. The controls in the warning have the same guard against covered and scripted clicks as **Paste anyway**, trusting asks for a second click, and neither control pastes. Until settings have loaded, and if they are malformed, everything is checked. Turning a site off removes its exceptions.
 - No remote code. Manifest V3 forbids it anyway, and the CSP blocks it.
 
 ## 8. Windows tray app (Stage 2)
@@ -756,3 +757,4 @@ Statuses: **Approved**, **Approved with conditions** (the conditions are binding
 | D16 | Reproducible builds, hashes and signed build records (GitHub artifact attestations) for releases | Approved with conditions | 2026-12-19 | Must not block ClipTripwire Lite: Lite may ship with hashes and attestations before reproducibility is verified, and says so in its release notes |
 | D17 | Opt-in, memory-only diagnostic view for false-positive reports (section 3.4) | Pending | 2026-12-19 | Raised by the finding-metadata amendment. Recommended: yes, not before Stage 1 needs it |
 | D18 | Read `text/html` from the paste event and detect text hidden by inline styles (section 3.5) | Approved | 2026-12-28 | Raised by the [hidden HTML spike](html-hidden-text-spike.md). No new permission. HTML is held in memory for the check only. Recommended: yes |
+| D19 | User-made exceptions in `chrome.storage.local`: trusted origins, and rule IDs ignored per origin (section 7.4) | Approved | 2026-12-30 | Requested by the maintainer. Stored only on the user's explicit action, never by default or after Paste anyway. Origin and rule ID only: no clip content, finding, count, time or hash. Must be visible in the popup, removable in settings, and undoable at once |

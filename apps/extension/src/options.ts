@@ -1,8 +1,10 @@
-// The options page: the sites the user turned on, with Remove, and the rule
-// packs, each on or off. Stored only in chrome.storage.local.
+// The options page: the sites the user turned on, the sites they trust and the
+// rules they ignore, each with Remove, and the rule packs, each on or off. Stored only in chrome.storage.local.
 
 import { rulePacks } from "../../../packages/core/src/index.ts";
-import { PACKS_KEY, enabledPackIds } from "./settings.ts";
+import { withIgnored, withTrust, withoutSite, type Exceptions } from "./exceptions.ts";
+import { EXCEPTIONS_KEY, PACKS_KEY, changeExceptions, enabledPackIds, storedExceptions } from "./settings.ts";
+import { titleOf } from "./titles.ts";
 import { SITES_KEY, scriptId, siteName, storedSites } from "./sites.ts";
 
 const PACK_NAMES: Record<string, { name: string; about: string }> = {
@@ -13,6 +15,10 @@ const PACK_NAMES: Record<string, { name: string; about: string }> = {
 
 const sitesList = document.getElementById("sites") as HTMLUListElement;
 const noSites = document.getElementById("no-sites") as HTMLElement;
+const trustedList = document.getElementById("trusted") as HTMLUListElement;
+const noTrusted = document.getElementById("no-trusted") as HTMLElement;
+const ignoredList = document.getElementById("ignored") as HTMLUListElement;
+const noIgnored = document.getElementById("no-ignored") as HTMLElement;
 const packsList = document.getElementById("packs") as HTMLUListElement;
 const status = document.getElementById("status") as HTMLElement;
 
@@ -45,10 +51,43 @@ async function removeSite(pattern: string): Promise<void> {
   await chrome.scripting.unregisterContentScripts({ ids: [scriptId(pattern)] }).catch(() => undefined);
   const removed = await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
   await chrome.storage.local.set({ [SITES_KEY]: (await storedSites()).filter((p) => p !== pattern) });
+  await changeExceptions((e) => withoutSite(e, pattern));
   status.textContent = removed
     ? `Removed ${siteName(pattern)} and its site access. Pages already open keep checking until they reload.`
     : `Removed ${siteName(pattern)}. Pages already open keep checking until they reload.`;
   await drawSites();
+}
+
+function exceptionRow(name: string, detail: string | null, removes: string, change: (e: Exceptions) => Exceptions, said: string): HTMLLIElement {
+  const item = document.createElement("li");
+  const text = document.createElement("span");
+  text.className = "host";
+  text.textContent = name;
+  if (detail !== null) {
+    const more = document.createElement("span");
+    more.className = "detail";
+    more.textContent = detail;
+    text.append(document.createElement("br"), more);
+  }
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  remove.setAttribute("aria-label", removes);
+  remove.addEventListener("click", () => void changeExceptions(change).then(() => { status.textContent = said; }));
+  item.append(text, remove);
+  return item;
+}
+
+/** Origins are shown whole, with http or https and any port: an exception is for exactly that address. */
+async function drawExceptions(): Promise<void> {
+  const { trusted, ignored } = await storedExceptions();
+  trustedList.replaceChildren(...trusted.map((origin) =>
+    exceptionRow(origin, null, `Stop trusting ${origin}`, (e) => withTrust(e, origin, false), `Pastes on ${origin} are checked again.`)));
+  noTrusted.hidden = trusted.length > 0;
+  const rules = Object.entries(ignored).flatMap(([origin, ids]) => ids.map((id) => ({ origin, id })));
+  ignoredList.replaceChildren(...rules.map(({ origin, id }) =>
+    exceptionRow(titleOf(id), `on ${origin}`, `Stop ignoring ${titleOf(id)} on ${origin}`, (e) => withIgnored(e, origin, id, false), `${titleOf(id)} is checked again on ${origin}.`)));
+  noIgnored.hidden = rules.length > 0;
 }
 
 async function drawPacks(): Promise<void> {
@@ -89,4 +128,8 @@ async function setPack(id: string, value: boolean): Promise<void> {
 }
 
 void drawSites();
+void drawExceptions();
 void drawPacks();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && EXCEPTIONS_KEY in changes) void drawExceptions();
+});

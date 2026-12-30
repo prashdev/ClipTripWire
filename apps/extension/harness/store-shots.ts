@@ -110,6 +110,55 @@ async function main(): Promise<void> {
     return shot(s);
   };
 
+  /** Clicks the drawn button with this text, inside the warning's closed shadow root too. */
+  async function clickButton(s: string, label: string): Promise<void> {
+    await sleep(400);
+    const { root } = await browser.send("DOM.getDocument", { depth: -1, pierce: true }, s);
+    const found: number[] = [];
+    const words = (n: Json): string => String(n["nodeValue"] ?? "") + ((n["children"] as Json[] | undefined) ?? []).map(words).join("");
+    const visit = (n: Json): void => {
+      if (n["nodeName"] === "BUTTON" && words(n) === label) found.push(n["nodeId"]);
+      for (const c of [...(n["children"] ?? []), ...(n["shadowRoots"] ?? [])] as Json[]) visit(c);
+    };
+    visit(root);
+    for (const nodeId of found) {
+      const box = await browser.send("DOM.getBoxModel", { nodeId }, s).catch(() => null);
+      if (!box) continue;
+      const q = box["model"].content as number[];
+      const at = { x: ((q[0] ?? 0) + (q[4] ?? 0)) / 2, y: ((q[1] ?? 0) + (q[5] ?? 0)) / 2, button: "left", clickCount: 1 };
+      for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, ...at }, s);
+      await sleep(400);
+      return;
+    }
+    throw new Error(`no button "${label}"`);
+  }
+  /** For reviewing: ignoring a rule and trusting a site, in the warning, the popup and settings. */
+  async function reviewExceptions(settings: string): Promise<void> {
+    const chat = await open(PAGE, 1088, 680, 1280);
+    await browser.send("Page.bringToFront", {}, chat);
+    await run(chat, `(() => { const t = document.getElementById("src"); t.value = ${JSON.stringify(COMMAND)}; t.focus(); t.select(); })()`);
+    await press(chat, "c", "KeyC", 67, "copy");
+    await run(chat, `document.getElementById("box").focus()`);
+    await press(chat, "v", "KeyV", 86, "paste");
+    await sleep(600);
+    await clickButton(chat, "Ignore this rule on this site");
+    save("review-ignored.png", await shot(chat));
+    await clickButton(chat, "Trust this site");
+    save("review-trust-question.png", await shot(chat));
+    await sleep(300);
+    await clickButton(chat, "Yes, trust it");
+    save("review-trusted.png", await shot(chat));
+    await clickButton(chat, "Cancel");
+    const id = String(await run(settings, "location.host"));
+    const popup = await open(`chrome-extension://${id}/popup.html?tabUrl=${encodeURIComponent(MATCH)}`, 352, 600, 704);
+    const height = Number(await run(popup, `Math.ceil(document.querySelector("main").getBoundingClientRect().height)`));
+    save("review-popup.png", await shot(popup, { x: 0, y: 0, width: 352, height, scale: 1 }));
+    await go(settings, `chrome-extension://${id}/options.html`);
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 1180, deviceScaleFactor: 1, mobile: false }, settings);
+    save("review-settings.png", await shot(settings));
+    await run(settings, `chrome.storage.local.remove("exceptions")`);
+  }
+
   try {
     mkdirSync(OUT, { recursive: true });
     const id = String((await browser.send("Extensions.loadUnpacked", { path: extension }))["id"]);
@@ -151,6 +200,8 @@ async function main(): Promise<void> {
     await run(settings, `chrome.storage.local.set({ sites: ${JSON.stringify(SITES)} })`);
     await go(settings, `chrome-extension://${id}/options.html`);
     save("5-settings.png", await shot(settings));
+
+    if (process.argv[2]) await reviewExceptions(settings);
 
     save("promo-440x280.png", await layout(440, 280, 440, shell(
       `body{display:grid;align-content:center;justify-items:center;gap:30px;text-align:center;background:#fcfcfb}.logo{width:84px;height:88px;border-radius:20px;box-shadow:-8px 8px #d6d6d6}.mark{zoom:2.9}h1{font-size:44px}p{font-size:20px;margin-top:8px}`,

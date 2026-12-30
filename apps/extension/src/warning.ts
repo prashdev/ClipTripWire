@@ -13,8 +13,12 @@
 // Covering: a page can put its own element in the top layer above the dialog
 // and let clicks fall through it, so that "Continue" is really "Paste
 // anyway". The browser reports whether anything is drawn over the dialog
-// (IntersectionObserver with trackVisibility), and a click that would paste
-// counts only once the dialog has been clear for SETTLE_MS. Cancel always works.
+// (IntersectionObserver with trackVisibility), and a click that would paste or
+// make an exception counts only once the dialog has been clear for SETTLE_MS.
+// Cancel and Undo always work.
+//
+// Exceptions: a rule can be ignored, or the site trusted, from here. Neither
+// pastes anything: the paused paste still waits for its own choice.
 
 import type { Card, Excerpt } from "./explain.ts";
 
@@ -28,6 +32,12 @@ export interface WarningOptions {
   note: string | null;
   /** Label for the safer button, or null when there is no safer version. */
   safer: string | null;
+  /** Makes and undoes exceptions for this exact origin; each says whether it was saved. Null where a frame has no origin of its own. */
+  site: {
+    origin: string;
+    ignore(ruleId: string, on: boolean): Promise<boolean>;
+    trust(on: boolean): Promise<boolean>;
+  } | null;
   onChoice(choice: Choice): void;
 }
 
@@ -43,6 +53,8 @@ export interface WarningHandle {
 const SETTLE_MS = 300;
 /** A longer gap since the last drawn frame means the page was stalled, and what is known about covering is out of date. */
 const STALL_MS = 250;
+/** How long the question about trusting a site must be on screen before Yes counts, so that a double click cannot answer it. */
+const ASK_MS = 500;
 
 // The website's look (ClipTripWire/site.css), light or dark with the system.
 // The entrance moves the dialog but never fades it: visible() below treats a
@@ -58,7 +70,7 @@ dialog::backdrop{background:rgba(23,23,23,.5)}
 .mark{--bar:linear-gradient(currentColor,currentColor);width:14px;height:14px;background:var(--bar) 0 0/14px 2px,var(--bar) 0 100%/14px 2px,var(--bar) 3px 0/3px 14px,var(--bar) 8px 0/3px 14px;background-repeat:no-repeat}
 h2{margin:0;font:bold 22px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.035em}
 p{margin:10px 0 0;color:var(--muted)}
-.cards{max-height:max(9rem,calc(100vh - 23.75rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--line)}
+.cards{max-height:max(9rem,calc(100vh - 24.75rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--line)}
 .cards:focus-visible{outline:3px solid var(--alert);outline-offset:2px}
 li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 0 14px;border-top:1px solid var(--line)}
 li>*{grid-column:1/-1}
@@ -82,7 +94,6 @@ details p{margin-top:4px;font-size:13px}
 .sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
 .sev.high{background:var(--alert);color:var(--on-alert)}
 .sev.medium{background:var(--ink);color:var(--on-ink)}
-li>code{font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
 .buttons{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:9px 14px;margin-top:14px}
 .what{margin:0;font-size:14px;line-height:1.35}
 @media (max-width:30rem){dialog{padding:18px 16px 14px}.buttons{grid-template-columns:1fr;gap:4px}.what{margin-bottom:6px}}
@@ -92,8 +103,17 @@ button.primary{background:var(--ink);color:var(--on-ink)}
 button.primary:hover{background:var(--hover)}
 button.link{border-color:transparent;padding:10px 8px;justify-self:start;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
+[hidden]{display:none!important}
 .blocked:empty{display:none}
-.small{font-size:13px;padding-top:10px;border-top:1px solid var(--line)}
+.rule{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 12px;margin-top:4px}
+.rule code{font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
+.rule p,.end p{font-size:13px}
+button.quiet{min-height:28px;padding:3px 4px;border:0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.end{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.end p{margin:0}
+.trust{margin-top:8px;padding:12px 14px;border:1px solid var(--ink);border-radius:10px;overflow-wrap:anywhere}
+.trust p{margin:0 0 10px;color:var(--ink);font-size:14px}
+.trust button{margin-right:8px}
 @media (prefers-reduced-motion:no-preference){
   @keyframes arrive{from{transform:translateY(9px)}}
   dialog{animation:arrive .25s cubic-bezier(.2,.75,.2,1)}
@@ -140,7 +160,7 @@ function excerptView(excerpt: Excerpt): HTMLElement {
   return box;
 }
 
-function cardView(card: Card): HTMLElement {
+function cardView(card: Card): { item: HTMLElement; rule: HTMLElement } {
   const item = make("li");
   const severity = make("span", undefined, `sev ${card.severity}`);
   severity.append(make("span", "Severity: ", "sr"), make("span", card.severity));
@@ -152,8 +172,10 @@ function cardView(card: Card): HTMLElement {
     change.append(make("b", "Safer version: "), make("span", card.safer));
     item.append(change);
   }
-  item.append(make("code", card.ruleId));
-  return item;
+  const rule = make("div", undefined, "rule");
+  rule.append(make("code", card.ruleId));
+  item.append(rule);
+  return { item, rule };
 }
 
 function randomTag(): string {
@@ -195,10 +217,11 @@ export function showWarning(options: WarningOptions): WarningHandle {
   dialog.append(head, lead);
   if (options.note) dialog.append(make("p", options.note));
 
+  const views = options.cards.map(cardView);
   const list = make("ul", undefined, "cards");
   list.setAttribute("aria-label", "Checks that fired");
   if (options.cards.length > 0) {
-    list.append(...options.cards.map(cardView));
+    list.append(...views.map((v) => v.item));
     dialog.append(list);
   }
 
@@ -220,7 +243,9 @@ export function showWarning(options: WarningOptions): WarningHandle {
   row(anyway, "ctw-does-anyway", "Pastes the original text, with nothing changed.");
   for (const b of [cancel, anyway, safer]) if (b) b.type = "button";
   dialog.append(buttons);
-  dialog.append(make("p", "The page has not received this paste. Escape cancels.", "small"));
+  const end = make("div", undefined, "end");
+  end.append(make("p", "The page has not received this paste. Escape cancels."));
+  dialog.append(end);
 
   const blocked = make("p", undefined, "blocked");
   blocked.setAttribute("role", "status");
@@ -248,6 +273,13 @@ export function showWarning(options: WarningOptions): WarningHandle {
   const inPlainView = (event: Event) =>
     clearSince !== null && performance.now() - clearSince >= SETTLE_MS && event.timeStamp - lastFrame < STALL_MS;
 
+  /** Whether a click that pastes or makes an exception may count. Says why when something is in the way. */
+  const clear = (event: Event): boolean => {
+    if (inPlainView(event)) return true;
+    if (covered) blocked.textContent = "Something on this page is covering this warning. To paste, use the ClipTripwire button in the browser's toolbar.";
+    return false;
+  };
+
   let done = false;
   const close = () => {
     if (done) return;
@@ -266,12 +298,105 @@ export function showWarning(options: WarningOptions): WarningHandle {
   const on = (button: HTMLButtonElement, choice: Choice) =>
     button.addEventListener("click", (event) => {
       if (!event.isTrusted) return;
-      if (choice === "cancel" || inPlainView(event)) finish(choice);
-      else if (covered) blocked.textContent = "Something on this page is covering this warning. To paste, use the ClipTripwire button in the browser's toolbar.";
+      if (choice === "cancel" || clear(event)) finish(choice);
     });
   on(cancel, "cancel");
   on(anyway, "anyway");
   if (safer) on(safer, "safer");
+  if (options.site) addExceptions(options.site);
+  function addExceptions(site: NonNullable<WarningOptions["site"]>): void {
+    /** Screen readers hear each change; the same words are on screen beside Undo. */
+    const heard = make("p", undefined, "sr");
+    heard.setAttribute("role", "status");
+    dialog.append(heard);
+    const quiet = (text: string) => {
+      const button = make("button", text, "quiet");
+      button.type = "button";
+      return button;
+    };
+    const failed = "This could not be saved. Reload the page and try again.";
+
+    for (const [i, { rule }] of views.entries()) {
+      const ruleId = options.cards[i]?.ruleId ?? "";
+      const ignore = quiet("Ignore this rule on this site");
+      const made = make("p", `Ignored on ${site.origin} from now on. `);
+      const undo = quiet("Undo");
+      made.append(undo);
+      made.hidden = true;
+      rule.append(ignore, made);
+      ignore.addEventListener("click", (event) => {
+        if (!event.isTrusted || !clear(event)) return;
+        void site.ignore(ruleId, true).then((saved) => {
+          heard.textContent = saved ? `This rule is ignored on ${site.origin} from now on. This paste still waits for your choice.` : failed;
+          if (!saved) return void (blocked.textContent = failed);
+          ignore.hidden = true;
+          made.hidden = false;
+          undo.focus();
+        });
+      });
+      undo.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
+        void site.ignore(ruleId, false).then((saved) => {
+          heard.textContent = saved ? "Undone. This rule is checked here again." : failed;
+          if (!saved) return void (blocked.textContent = failed);
+          made.hidden = true;
+          ignore.hidden = false;
+          ignore.focus();
+        });
+      });
+    }
+
+    const trust = quiet("Trust this site");
+    end.append(trust);
+    const panel = make("div", undefined, "trust");
+    panel.hidden = true;
+    const ask = make("p", `Trust ${site.origin}? ClipTripwire will stop checking pastes on this exact address until you undo it here, in the toolbar popup or in Settings.`);
+    ask.id = "ctw-trust";
+    const yes = make("button", "Yes, trust it");
+    const no = quiet("Go back");
+    const undo = quiet("Undo");
+    yes.type = "button";
+    yes.setAttribute("aria-describedby", "ctw-trust");
+    undo.hidden = true;
+    panel.append(ask, yes, no, undo);
+    dialog.append(panel);
+    const question = ask.textContent ?? "";
+    let askedAt = 0;
+    const show = (which: "nothing" | "question" | "trusted") => {
+      panel.hidden = which === "nothing";
+      trust.hidden = which !== "nothing";
+      ask.textContent = which === "trusted" ? `You trust ${site.origin}. Pastes there are not checked from now on. This one still waits for your choice.` : question;
+      yes.hidden = no.hidden = which !== "question";
+      undo.hidden = which !== "trusted";
+      const next = which === "nothing" ? trust : which === "question" ? no : undo;
+      panel.scrollIntoView?.({ block: "nearest" });
+      next.focus();
+    };
+    trust.addEventListener("click", (event) => {
+      if (!event.isTrusted || !clear(event)) return;
+      askedAt = performance.now();
+      show("question");
+    });
+    no.addEventListener("click", (event) => {
+      if (event.isTrusted) show("nothing");
+    });
+    yes.addEventListener("click", (event) => {
+      if (!event.isTrusted || !clear(event) || performance.now() - askedAt < ASK_MS) return;
+      void site.trust(true).then((saved) => {
+        heard.textContent = saved ? `You trust ${site.origin}. This paste still waits for your choice.` : failed;
+        if (saved) show("trusted");
+        else blocked.textContent = failed;
+      });
+    });
+    undo.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      void site.trust(false).then((saved) => {
+        heard.textContent = saved ? "Undone. Pastes on this site are checked again." : failed;
+        if (saved) show("nothing");
+        else blocked.textContent = failed;
+      });
+    });
+  }
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
     finish("cancel");

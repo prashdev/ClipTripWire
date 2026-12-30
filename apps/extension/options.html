@@ -11,10 +11,24 @@
   <header class="brand"><span class="logo" aria-hidden="true"><span class="mark"></span></span><h1>ClipTripwire settings</h1></header>
 
   <section class="card" aria-labelledby="sites-h">
-    <h2 id="sites-h">Sites where pastes are checked</h2>
+    <h2 id="sites-h">Sites where ClipTripwire is on</h2>
     <p class="muted">Turn a site on from the toolbar button while you are on it.</p>
     <ul id="sites" class="rows" aria-labelledby="sites-h"></ul>
     <p id="no-sites" hidden>No sites yet.</p>
+  </section>
+
+  <section class="card" aria-labelledby="trusted-h">
+    <h2 id="trusted-h">Trusted sites</h2>
+    <p class="muted">Pastes on these sites are not checked. Remove a site to check its pastes again.</p>
+    <ul id="trusted" class="rows" aria-labelledby="trusted-h"></ul>
+    <p id="no-trusted" hidden>No trusted sites.</p>
+  </section>
+
+  <section class="card" aria-labelledby="ignored-h">
+    <h2 id="ignored-h">Ignored rules</h2>
+    <p class="muted">Each rule is ignored on one site only. Every other rule still runs there.</p>
+    <ul id="ignored" class="rows" aria-labelledby="ignored-h"></ul>
+    <p id="no-ignored" hidden>No ignored rules.</p>
   </section>
 
   <section class="card" aria-labelledby="packs-h">
