@@ -26,6 +26,12 @@ const PACKS: ReadonlyMap<string, CompiledRule[]> = new Map([
   ["hidden-text", loadPack(hiddenTextPack)],
 ]);
 
+/** A rule's title, for naming it when there is no finding to hand. Null for an unknown rule. */
+export function ruleTitle(ruleId: string): string | null {
+  for (const rules of PACKS.values()) for (const r of rules) if (r.rule.id === ruleId) return r.rule.title;
+  return null;
+}
+
 export const rulePacks: readonly RulePackInfo[] = [...PACKS.entries()].map(([id, rules]) => ({
   id,
   version: rules[0]?.packVersion ?? "0.0.0",

@@ -20,6 +20,15 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 
 Nothing is checked yet. On a site where you want pastes checked, click the ClipTripwire button and choose **Check pastes on this site**. Chrome asks for access to that one site. If the page was already open, choose **Reload page** when asked.
 
+## False alarms and trusted sites
+
+From a warning you can choose:
+
+- **Ignore this rule on this site:** that one rule stops warning there. Every other rule still runs.
+- **Trust this site:** pastes there are not checked at all. ClipTripwire asks you to confirm first. You can also do this from the popup.
+
+Both are for one exact address. `http` and `https`, other ports and other subdomains are separate. Neither pastes anything: the paused paste still waits for your choice. **Undo** appears straight away, the popup shows what applies on the current page, and **Settings** lists everything with **Remove**. Turning ClipTripwire off for a site forgets its exceptions. Choosing **Paste anyway** never creates one.
+
 ## Update
 
 The beta does not update itself. When a new release comes out:

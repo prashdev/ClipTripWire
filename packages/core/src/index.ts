@@ -1,4 +1,4 @@
-export { scan, rulePacks } from "./scan.ts";
+export { scan, rulePacks, ruleTitle } from "./scan.ts";
 export { applyRemedy } from "./remedy.ts";
 export { scanHtml, concealedText, visibleText, withoutHidden, HTML_RULE_ID, type HtmlInput, type HtmlResult } from "./html.ts";
 export { maskSpan } from "./mask.ts";

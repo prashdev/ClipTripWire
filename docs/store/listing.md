@@ -38,6 +38,8 @@ Minor findings do not interrupt you. They put a small dot on the toolbar button,
 YOU CHOOSE THE SITES
 ClipTripwire does nothing until you turn it on for a site. Open the site, click the ClipTripwire button and choose "Check pastes on this site". Chrome asks you to allow that one site. If the page was already open, reload it.
 
+Had a false alarm? Ignore that rule on that site, or trust the site. Both can be undone at any time.
+
 PRIVATE BY DESIGN
 • What you paste never leaves your device through ClipTripwire. It makes no network requests.
 • It never stores what you paste.
@@ -80,7 +82,7 @@ ClipTripwire checks text at the moment you paste it into a site you have chosen,
 **Why it needs `storage`:**
 
 ```
-Saves two settings on the device: the sites where the user turned checking on, and which rule packs are on or off. Pasted text and results are never stored. chrome.storage.sync is not used.
+Saves the user's settings on the device: the sites where they turned checking on, which rule packs are on or off, and any exceptions they made (a site they trust, or a rule they ignore on one site). Pasted text and results are never stored. chrome.storage.sync is not used.
 ```
 
 **Why it needs `activeTab`:**

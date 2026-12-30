@@ -14,6 +14,8 @@
 // comes from the content script through chrome.scripting, in the extension's
 // isolated world.
 
+import { siteOrigin, withIgnored, withTrust, withoutSite, type Exceptions } from "./exceptions.ts";
+import { changeExceptions, storedExceptions } from "./settings.ts";
 import { SITES_KEY, scriptFor, scriptId, storedSites } from "./sites.ts";
 import type { FindingView, PageState } from "./content.ts";
 import type { Choice } from "./warning.ts";
@@ -35,6 +37,13 @@ const ui = {
   enable: $<HTMLButtonElement>("enable"),
   once: $<HTMLButtonElement>("once"),
   disable: $<HTMLButtonElement>("disable"),
+  trust: $<HTMLButtonElement>("trust"),
+  exceptions: $("exceptions"),
+  exceptionList: $<HTMLUListElement>("exception-list"),
+  trustAsk: $("trust-ask"),
+  trustQuestion: $("trust-question"),
+  trustYes: $<HTMLButtonElement>("trust-yes"),
+  trustNo: $<HTMLButtonElement>("trust-no"),
   options: $<HTMLButtonElement>("options"),
 };
 
@@ -42,6 +51,8 @@ interface Site {
   tabId: number;
   /** Host permission pattern, e.g. https://example.com/* (all ports, one scheme). */
   pattern: string;
+  /** The exact origin, with its port: what an exception is for. */
+  origin: string;
 }
 
 let site: Site | null = null;
@@ -71,14 +82,14 @@ async function frameStates(tabId: number): Promise<{ frameId: number; state: Pag
 }
 
 function show(...buttons: HTMLButtonElement[]): void {
-  for (const b of [ui.reload, ui.enable, ui.once, ui.disable]) b.hidden = !buttons.includes(b);
+  for (const b of [ui.reload, ui.enable, ui.once, ui.disable, ui.trust]) b.hidden = !buttons.includes(b);
 }
 
 /** The word beside the site's name. The sentence below it says the same in full. */
-function setMode(mode: "on" | "off" | "tab" | "reload" | null): void {
+function setMode(mode: "on" | "off" | "tab" | "reload" | "trusted" | null): void {
   ui.mode.hidden = mode === null;
   ui.mode.dataset["mode"] = mode ?? "";
-  ui.mode.textContent = mode === null ? "" : { on: "On", off: "Off", tab: "This tab", reload: "Reload" }[mode];
+  ui.mode.textContent = mode === null ? "" : { on: "On", off: "Off", tab: "This tab", reload: "Reload", trusted: "Trusted" }[mode];
 }
 
 function listFindings(list: HTMLUListElement, findings: readonly FindingView[]): void {
@@ -117,7 +128,30 @@ function drawPaused(frames: readonly { frameId: number; state: PageState }[]): v
   if (p.safer) ui.chooseSafer.textContent = p.safer;
 }
 
+/** Says which exceptions apply on this page, and in frames inside it, each with a button that undoes it. */
+function drawExceptions(e: Exceptions, frames: readonly { state: PageState }[]): void {
+  const rows: HTMLLIElement[] = [];
+  const row = (text: string, undo: string, change: (e: Exceptions) => Exceptions) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = undo;
+    button.addEventListener("click", () => void changeExceptions(change).then(render));
+    item.append(document.createTextNode(text), document.createElement("br"), button);
+    rows.push(item);
+  };
+  const titles = new Map(frames.flatMap((f) => f.state.ignored.map((r) => [r.ruleId, r.title] as const)));
+  const origins = new Set([site?.origin ?? "", ...frames.map((f) => f.state.origin ?? "")].filter(Boolean));
+  for (const origin of origins) {
+    if (e.trusted.includes(origin)) row(`You trust ${origin}, so pastes there are not checked.`, "Check pastes there again", (x) => withTrust(x, origin, false));
+    for (const id of e.ignored[origin] ?? []) row(`Ignored on ${origin}: ${titles.get(id) ?? id}.`, "Check this rule again", (x) => withIgnored(x, origin, id, false));
+  }
+  ui.exceptionList.replaceChildren(...rows);
+  ui.exceptions.hidden = rows.length === 0;
+}
+
 async function render(): Promise<void> {
+  ui.trustAsk.hidden = true;
   const tab = await findTab();
   const url = tab?.url ? new URL(tab.url) : null;
   if (!tab?.id || !url || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -127,7 +161,7 @@ async function render(): Promise<void> {
     show();
     return;
   }
-  site = { tabId: tab.id, pattern: `${url.protocol}//${url.hostname}/*` };
+  site = { tabId: tab.id, pattern: `${url.protocol}//${url.hostname}/*`, origin: url.origin };
   ui.site.textContent = url.hostname;
 
   const granted = await chrome.permissions.contains({ origins: [site.pattern] });
@@ -135,12 +169,19 @@ async function render(): Promise<void> {
   const frames = await frameStates(tab.id);
   const state = frames.find((f) => f.frameId === 0)?.state ?? null;
   drawPaused(frames);
+  const exceptions = await storedExceptions();
+  drawExceptions(exceptions, frames);
+  const trusted = exceptions.trusted.includes(site.origin);
 
   if (granted && registered) {
-    if (state?.full) {
+    if (trusted) {
+      setMode("trusted");
+      ui.state.textContent = "ClipTripwire is on here, but you trust this site.";
+      show(ui.disable);
+    } else if (state?.full) {
       setMode("on");
       ui.state.textContent = "Checking pastes on this site.";
-      show(ui.disable);
+      show(ui.disable, ui.trust);
     } else if (!state) {
       setMode("reload");
       ui.state.textContent = "This site is turned on, but pastes on this page are not checked yet. Reload the page to start.";
@@ -149,8 +190,12 @@ async function render(): Promise<void> {
       setMode("reload");
       ui.state.textContent =
         "Checking new pastes, but this page was open before ClipTripwire started, so its own scripts could see a paste first. Reload the page for full protection.";
-      show(ui.reload, ui.disable);
+      show(ui.reload, ui.disable, ui.trust);
     }
+  } else if (state && trusted) {
+    setMode("trusted");
+    ui.state.textContent = "ClipTripwire is in this tab, but you trust this site.";
+    show(ui.enable);
   } else if (state) {
     setMode("tab");
     ui.state.textContent = "Checking pastes in this tab until it reloads. Other pages on this site are not checked.";
@@ -196,6 +241,7 @@ async function disable(): Promise<void> {
   await chrome.scripting.unregisterContentScripts({ ids: [scriptId(pattern)] }).catch(() => undefined);
   await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
   await chrome.storage.local.set({ [SITES_KEY]: (await storedSites()).filter((p) => p !== pattern) });
+  await changeExceptions((e) => withoutSite(e, pattern));
   await render();
   ui.state.textContent = "Stopped. Pages already open keep checking until they reload.";
 }
@@ -229,6 +275,19 @@ async function choose(choice: Choice): Promise<void> {
 
 ui.enable.addEventListener("click", () => void enable());
 ui.disable.addEventListener("click", () => void disable());
+ui.trust.addEventListener("click", () => {
+  if (!site || !siteOrigin(site.origin)) return;
+  ui.trustQuestion.textContent = `Trust ${site.origin}? ClipTripwire will stop checking pastes on this exact address until you undo it here or in Settings.`;
+  ui.trustAsk.hidden = false;
+  ui.trust.hidden = true;
+  ui.trustNo.focus();
+});
+ui.trustNo.addEventListener("click", () => void render().then(() => ui.trust.focus()));
+ui.trustYes.addEventListener("click", () => {
+  if (!site) return;
+  const { origin } = site;
+  void changeExceptions((e) => withTrust(e, origin, true)).then(render).then(() => ui.exceptionList.querySelector("button")?.focus());
+});
 ui.once.addEventListener("click", () => void once());
 ui.reload.addEventListener("click", () => void reload());
 ui.chooseCancel.addEventListener("click", () => void choose("cancel"));
