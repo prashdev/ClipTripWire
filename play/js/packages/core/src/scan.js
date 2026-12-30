@@ -10,6 +10,13 @@ const PACKS = new Map([
     ["commands", loadPack(commandsPack)],
     ["hidden-text", loadPack(hiddenTextPack)],
 ]);
+export function ruleTitle(ruleId) {
+    for (const rules of PACKS.values())
+        for (const r of rules)
+            if (r.rule.id === ruleId)
+                return r.rule.title;
+    return null;
+}
 export const rulePacks = [...PACKS.entries()].map(([id, rules]) => ({
     id,
     version: rules[0]?.packVersion ?? "0.0.0",

@@ -1,4 +1,4 @@
-export { scan, rulePacks } from "./scan.js";
+export { scan, rulePacks, ruleTitle } from "./scan.js";
 export { applyRemedy } from "./remedy.js";
 export { scanHtml, concealedText, visibleText, withoutHidden, HTML_RULE_ID } from "./html.js";
 export { maskSpan } from "./mask.js";
