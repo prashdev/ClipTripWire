@@ -107,10 +107,11 @@ function finding(severity: "high" | "low", regions: readonly HiddenRegion[], htm
 /** The words a finding from scanHtml() is about, and the text a reader would have seen. Both are clip text: never log or store them. */
 export function concealedText(html: string, finding: Finding): { hidden: string; visible: string } {
   const { visible, hidden, regions } = readHtml(html);
+  const spans = new Set(finding.spans.map((s) => s.start));
   let words = "";
   let last: HiddenRegion | null = null;
   for (const r of regions) {
-    if (!finding.spans.some((s) => s.start === r.start && s.end === r.end)) continue;
+    if (!spans.has(r.start)) continue;
     if (last && r.from > last.to && hidden.slice(last.to, r.from).trim() !== "") words += " … ";
     else if (last) words += hidden.slice(last.to, r.from);
     words += hidden.slice(r.from, r.to);

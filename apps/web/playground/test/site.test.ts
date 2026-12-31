@@ -291,6 +291,23 @@ describe("the store listing draft", () => {
 });
 
 describe("site assets", () => {
+  it("has every picture the landing page shows, at the size it says, with a description", () => {
+    const shown = [...PAGES.landing.matchAll(/<img src="(warning-[^"]+)" width="(\d+)" height="(\d+)"[^>]*alt="([^"]*)"/g)];
+    assert.equal(shown.length, 2);
+    for (const [, name = "", width, height, alt = ""] of shown) {
+      const png = readFileSync(join(ROOT, "ClipTripWire", name));
+      const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+      assert.deepEqual([view.getUint32(16), view.getUint32(20)], [Number(width), Number(height)], name);
+      assert.ok(alt.length > 80, name);
+    }
+  });
+
+  it("does not present checks that are not live as live", () => {
+    const text = PAGES.landing.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    assert.match(text, /does not look for personal details such as card numbers, and it does not warn about a misleading link on its own/);
+    assert.doesNotMatch(text, /(?:detects?|catches|checks for|finds) (?:personal|card|lookalike|phishing)/i);
+  });
+
   it("has a 1200 by 630 PNG preview image", () => {
     const png = readFileSync(join(ROOT, "ClipTripWire", "og.png"));
     assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

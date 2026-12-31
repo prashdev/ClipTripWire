@@ -13,7 +13,7 @@ Check it before you paste it.
 
 Website: <https://prashdev.github.io/ClipTripWire/>
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 4. It passed a manual check in Chrome. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.4) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 5. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.5) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
 
 ---
 
@@ -43,6 +43,19 @@ Live checks run in the [web playground](https://prashdev.github.io/ClipTripWire/
 | Personal data | Planned | Patterns such as card numbers (with a Luhn check) and national identifiers, where they can be detected reliably |
 | Lookalike links | Planned | Punycode and mixed-script domains, links whose visible text and target disagree, homoglyphs in identifiers |
 | Address swaps | Planned | A wallet address or IBAN that changed between the moment you copied it and the moment you paste it |
+
+### The Chrome extension
+
+[<img src="docs/store/images/3-hidden-text.png" alt="A ClipTripwire warning for hidden text, showing what you saw, what would be pasted and what the safer version keeps" width="640">](apps/extension/README.md)
+
+On the sites you turn it on for, the [extension](apps/extension/README.md) pauses a risky paste before the page receives it:
+
+- **It explains the finding:** what was found, why it matters, a short excerpt with secrets masked, and what the safer version would change.
+- **It compares hidden text** with what you saw. If the two cannot be compared reliably, it says so.
+- **You choose:** paste the safer version, cancel, or paste anyway.
+- **You set how often it interrupts:** Strict, Balanced or Quiet mode, ignoring one rule on one site, or trusting a site. Each can be undone.
+
+It does not check for personal data, lookalike links or swapped addresses. A link whose text names another site is shown with its real address, but only inside a hidden-text warning.
 
 Every check says which rule fired and shows the part of the clip that triggered it, so you can judge it yourself. Secrets are masked to the rule's name and their length. "No rule matched" is not the same as safe.
 

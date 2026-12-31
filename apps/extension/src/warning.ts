@@ -32,6 +32,8 @@ export interface WarningOptions {
   note: string | null;
   /** Label for the safer button, or null when there is no safer version. */
   safer: string | null;
+  /** Whether the copy has formatting that this place could take. Some editors keep it and some get plain text. */
+  formatted: boolean;
   /** Makes and undoes exceptions for this exact origin; each says whether it was saved. Null where a frame has no origin of its own. */
   site: {
     origin: string;
@@ -90,7 +92,7 @@ details p{margin-top:4px;font-size:13px}
 .clip .masked{color:var(--muted);border-bottom:1px dashed var(--muted)}
 .change{margin-top:5px;color:var(--ink)}
 .change b,.what b{font-weight:bold}
-.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;text-transform:none}
 .sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
 .sev.high{background:var(--alert);color:var(--on-alert)}
 .sev.medium{background:var(--ink);color:var(--on-ink)}
@@ -240,7 +242,7 @@ export function showWarning(options: WarningOptions): WarningHandle {
   };
   if (safer) row(safer, "ctw-does-safer", "Pastes the text with the changes above.");
   row(cancel, "ctw-does-cancel", "Pastes nothing. Your clipboard stays as it is.");
-  row(anyway, "ctw-does-anyway", "Pastes the original text, with nothing changed.");
+  row(anyway, "ctw-does-anyway", options.formatted ? "Pastes the original text. Its formatting may be lost." : "Pastes the original text, with nothing changed.");
   for (const b of [cancel, anyway, safer]) if (b) b.type = "button";
   dialog.append(buttons);
   const end = make("div", undefined, "end");

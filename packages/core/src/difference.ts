@@ -81,21 +81,27 @@ function mismatch(text: string, href: string): boolean {
  */
 function align(pieces: readonly { text: string; hidden: boolean }[], text: string): { held: Set<number>; sure: boolean } | null {
   const target = squeeze(text);
-  let ways = new Map<number, { held: number[]; sure: boolean }>([[0, { held: [], sure: true }]]);
+  // Held pieces are kept as a chain, so that a copy with very many of them is not copied at every step.
+  type Held = { piece: number; before: Held } | null;
+  type Way = { held: Held; sure: boolean };
+  let ways = new Map<number, Way>([[0, { held: null, sure: true }]]);
   for (const [i, piece] of pieces.entries()) {
     const want = squeeze(piece.text);
     if (want === "") continue;
-    const next = new Map<number, { held: number[]; sure: boolean }>();
-    const reach = (at: number, held: number[], sure: boolean) => next.set(at, { held, sure: sure && !next.has(at) });
+    const next = new Map<number, Way>();
+    const reach = (at: number, held: Held, sure: boolean) => next.set(at, { held, sure: sure && !next.has(at) });
     for (const [at, way] of ways) {
       if (piece.hidden) reach(at, way.held, way.sure);
-      if (target.startsWith(want, at)) reach(at + want.length, piece.hidden ? [...way.held, i] : way.held, way.sure);
+      if (target.startsWith(want, at)) reach(at + want.length, piece.hidden ? { piece: i, before: way.held } : way.held, way.sure);
     }
     if (next.size === 0 || next.size > MAX_WAYS) return null;
     ways = next;
   }
   const end = ways.get(target.length);
-  return end ? { held: new Set(end.held), sure: end.sure } : null;
+  if (!end) return null;
+  const held = new Set<number>();
+  for (let h = end.held; h; h = h.before) held.add(h.piece);
+  return { held, sure: end.sure };
 }
 
 export function compareHtml(input: HtmlInput, finding: Finding): Comparison | Unreliable {
@@ -121,7 +127,8 @@ export function compareHtml(input: HtmlInput, finding: Finding): Comparison | Un
     }
   });
 
-  const flagged = regions.map((r) => finding.spans.some((s) => s.start === r.start && s.end === r.end));
+  const spans = new Set(finding.spans.map((s) => s.start));
+  const flagged = regions.map((r) => spans.has(r.start));
   const kept: typeof all = [];
   for (const piece of all) {
     const region = regions[piece.region];

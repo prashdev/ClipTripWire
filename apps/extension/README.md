@@ -6,11 +6,11 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 
 ## Install
 
-1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.4.zip` and `cliptripwire-extension-0.1.0-beta.4.zip.sha256`.
+1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.5.zip` and `cliptripwire-extension-0.1.0-beta.5.zip.sha256`.
 2. Check the download is intact (optional, recommended). In the folder you downloaded to:
-   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.4.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
-   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.4.zip.sha256`
-   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.4.zip.sha256`
+   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.5.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
+   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.5.zip.sha256`
+   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.5.zip.sha256`
 
    If they do not match, delete the zip and do not install it.
 3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
@@ -50,7 +50,7 @@ The beta does not update itself. When a new release comes out:
 3. In `chrome://extensions`, click the reload icon on the ClipTripwire card.
 4. Reload pages where you use it.
 
-Chrome shows beta 4 of 0.1.0 as version `0.1.0.4`, because it allows only digits and dots.
+Chrome shows beta 5 of 0.1.0 as version `0.1.0.5`, because it allows only digits and dots.
 
 Keeping the same folder keeps your sites and settings. Chrome identifies a hand-installed extension by its folder, so loading it from a different folder installs it again as a new extension, without your sites and settings.
 
@@ -75,7 +75,10 @@ Nothing you paste leaves your device, it makes no network requests, and its sett
 - **What it can't see:** drag and drop, sites you have not turned on, and editors that read the clipboard themselves instead of receiving a paste.
 - **Large clips:** a clean clip over 64 KB is checked in full and then put back by ClipTripwire; in a page without its own paste handling it arrives as plain text, without formatting.
 
-- **Hidden text in formatted copies:** found in styles written on the text itself and in comments. Copies from Word, Google Docs and Outlook have not been tested.
+- **Personal data and links:** it does not look for card numbers, addresses or other personal details, and does not warn about a misleading link on its own.
+- **Excerpts:** secrets are masked, but one in a form no rule or pattern recognises could show in an excerpt of a command or hidden text.
+- **Hidden text in formatted copies:** found in styles written on the text itself and in comments. "What you saw" goes by those styles, so words hidden another way can be listed as seen.
+- **Paste anyway:** an editor that does not handle pastes itself gets the text without its formatting. Copies from Word, Google Docs and Outlook have not been tested.
 
 ## Report a problem
 

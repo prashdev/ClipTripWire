@@ -148,6 +148,19 @@ describe("compareHtml", () => {
     assert.ok(compared >= 10, `${compared} fixtures compared`);
   });
 
+  it("stays quick on a large copy with very many risky hidden pieces, all in the plain text", () => {
+    const n = 20_000;
+    const html = `<p>${`x <i style="opacity:0">${ORDER} </i>`.repeat(n)}</p>`;
+    const text = `x ${ORDER} `.repeat(n);
+    const finding = scanHtml({ text, html }, STEADY).findings[0];
+    assert.ok(finding && finding.spans.length > 3000, "as many as the scan's own size limit lets through");
+    const started = performance.now();
+    const c = sure(compareHtml({ text, html }, finding) as ReturnType<typeof compare>);
+    const ms = performance.now() - started;
+    assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+    assert.ok(flat(c.pasted.short).length < 500);
+  });
+
   it("stays quick on copies made to slow the matching down", () => {
     const text = "a ".repeat(3000);
     const html = `<p>${'a <i style="opacity:0">a </i>'.repeat(3000)}<b style="display:none">${ORDER}</b></p>`;

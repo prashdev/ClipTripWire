@@ -58,7 +58,7 @@ This is the threat ClipTripwire exists for. It also includes content designed to
 **Mitigations.**
 - `hidden-text` rules detect invisible code points, including the Unicode tag block, zero-width characters and bidi controls, and report how many there are and where.
 - The engine decodes tag-character runs back to the text they spell, so the user can see the hidden sentence (arch 3.4: shown through spans, never stored in the finding).
-- Text hidden by styling or comments in the HTML version of a copy is found by `scanHtml()` and scanned with the other packs. It pauses the paste only if the hidden text itself trips a rule (arch 3.5, D18). Not in the released beta 0.1.0.
+- Text hidden by styling or comments in the HTML version of a copy is found by `scanHtml()` and scanned with the other packs. It pauses the paste only if the hidden text itself trips a rule (arch 3.5, D18). In releases since beta 2, and shown beside what you saw since beta 5.
 - A rule family flags visible text that reads as instructions to a model ("ignore previous instructions", "you are now", "system prompt") when the destination is an AI chat. No surface passes a destination yet, so for now the rule always runs at info severity, which the extension and desktop app do not show (arch 5.2). These are low-confidence, low-severity findings, because the same phrases appear innocently in articles about prompt injection.
 - The `clean` remedy strips invisible characters and HTML-only text.
 

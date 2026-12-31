@@ -6,7 +6,7 @@ ClipTripwire is a safety tool that reads clipboard content, so a flaw in it can 
 
 | Component | Version | Security fixes |
 | --- | --- | --- |
-| Chrome extension | 0.1.0 beta 4 (`v0.1.0-beta.4`) | Yes, in a new beta release |
+| Chrome extension | 0.1.0 beta 5 (`v0.1.0-beta.5`) | Yes, in a new beta release |
 | Web playground | The live page | Yes, as soon as they are deployed |
 
 Only the latest extension release receives fixes.

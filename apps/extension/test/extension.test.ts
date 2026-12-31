@@ -426,6 +426,40 @@ async function press(s: Sandbox, label: string, wait = 600): Promise<void> {
   await settled();
 }
 
+describe("Paste anyway on a formatted copy", () => {
+  function intoEditor(s: Sandbox, text: string, html: string): any[] {
+    const box: any = runInNewContext("(() => { const b = new HTMLElement('div'); b.isContentEditable = true; b.sent = []; b.dispatchEvent = (e) => { b.sent.push(e.clipboardData.data); return false; }; return b; })()", s);
+    (s["__listeners"] as { fn: (e: unknown) => void }[])[0]?.fn({
+      isTrusted: true, preventDefault() {}, stopImmediatePropagation() {}, composedPath: () => [box],
+      clipboardData: { types: [], getData: (t: string) => (t === "text/plain" ? text : html) },
+    });
+    return box.sent;
+  }
+  const html = `<p><b>Key</b> ${AWS_SECRET_LINE}</p>`;
+
+  it("offers the page both versions, and does not promise that formatting survives", () => {
+    const s = freshSandbox();
+    const sent = intoEditor(s, `Key ${AWS_SECRET_LINE}`, html);
+    assert.match(list(s, "__written").join("\n"), /Its formatting may be lost/);
+    api(s).choose("anyway");
+    assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ "text/plain": `Key ${AWS_SECRET_LINE}`, "text/html": html }]);
+  });
+
+  it("the safer version is plain text only, so the original formatting cannot carry the secret back in", () => {
+    const s = freshSandbox();
+    const sent = intoEditor(s, `Key ${AWS_SECRET_LINE}`, html);
+    api(s).choose("safer");
+    assert.deepEqual(Object.keys(sent[0]), ["text/plain"]);
+    assert.doesNotMatch(JSON.stringify(sent), /wJalr/);
+  });
+
+  it("says nothing is changed where only plain text could go", () => {
+    const s = freshSandbox();
+    paste(s, `Key ${AWS_SECRET_LINE}`, html);
+    assert.match(list(s, "__written").join("\n"), /with nothing changed/);
+  });
+});
+
 describe("warning modes", () => {
   const MODES = ["strict", "balanced", "quiet"] as const;
   const CLIPS = {
