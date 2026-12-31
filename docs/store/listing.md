@@ -33,7 +33,7 @@ The paste stops and a warning opens. It shows the risky part, with secrets maske
 • paste a safer version, for example with the secret removed;
 • cancel;
 • paste it anyway.
-Minor findings do not interrupt you. They put a small dot on the toolbar button, and the popup says why. Everything else pastes as normal.
+Low findings do not interrupt you. They put a small dot on the toolbar button, and the popup says why. Everything else pastes as normal. Want more warnings, or fewer? Choose Strict, Balanced or Quiet in settings.
 
 YOU CHOOSE THE SITES
 ClipTripwire does nothing until you turn it on for a site. Open the site, click the ClipTripwire button and choose "Check pastes on this site". Chrome asks you to allow that one site. If the page was already open, reload it.
@@ -82,7 +82,7 @@ ClipTripwire checks text at the moment you paste it into a site you have chosen,
 **Why it needs `storage`:**
 
 ```
-Saves the user's settings on the device: the sites where they turned checking on, which rule packs are on or off, and any exceptions they made (a site they trust, or a rule they ignore on one site). Pasted text and results are never stored. chrome.storage.sync is not used.
+Saves the user's settings on the device: the sites where they turned checking on, which rule packs are on or off, how serious a finding must be to pause a paste, and any exceptions they made (a site they trust, or a rule they ignore on one site). Pasted text and results are never stored. chrome.storage.sync is not used.
 ```
 
 **Why it needs `activeTab`:**

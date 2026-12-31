@@ -410,11 +410,13 @@ Rules for remedies:
 | Severity | Playground | Extension | Desktop |
 | --- | --- | --- | --- |
 | high | Shown | Paste paused, choice required | Notification with actions |
-| medium | Shown | Paste paused, choice required (user can lower to badge) | Notification |
-| low | Shown | Badge only, paste goes through | Tray icon change only |
+| medium | Shown | Paste paused, choice required. Badge only in Quiet mode | Notification |
+| low | Shown | Badge only, paste goes through. Paused in Strict mode | Tray icon change only |
 | info | Shown | Not shown | Not shown |
 
-In the extension, a paste that could not be fully checked is always paused, whatever was found. A paused paste also lists its low findings. Beta 1 of 0.1.0 paused for every severity; beta 2 corrects this.
+The extension has three modes, chosen in settings and stored as `mode` in `chrome.storage.local` (D6): **Strict** pauses for low, medium and high, **Balanced** for medium and high, and **Quiet** for high only. Balanced is the default, and what a missing or unknown value means, so settings from before modes behave as they did. A mode decides only between pausing and the badge: the same rules run in each, ignored rules are dropped first, and a trusted site is not checked in any.
+
+In the extension, a paste that could not be fully checked is always paused, whatever was found and whatever the mode. A paused paste also lists its low findings. Beta 1 of 0.1.0 paused for every severity; beta 2 corrects this.
 
 ## 6. Data flow
 

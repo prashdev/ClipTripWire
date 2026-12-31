@@ -814,6 +814,68 @@ async function trustScenarios(): Promise<void> {
   await closeSession(s);
 }
 
+/** Strict, Balanced and Quiet, chosen in settings and tried with each severity. */
+async function modeScenarios(): Promise<void> {
+  const s = await open(`${GRANTED}/fields.html`);
+  const set = await open(`chrome-extension://${extensionId}/options.html`);
+  await sleep(300);
+  const chosen = async () => String(await page(set, `document.querySelector('input[name="mode"]:checked')?.value`));
+  const before = (await page(set, "chrome.storage.local.get(null)")) as Json;
+  const clips = { info: 'Injected text often says "ignore previous instructions".', low: "const api\u200BKey = 1;", medium: "key AKIAIOSFODNN7EXAMPLE", high: COMMAND, unchecked: "x ".repeat(160_000) };
+  const expected: Record<string, string> = {
+    balanced: "info: nothing, low: dot, medium: pause, high: pause, unchecked: pause",
+    strict: "info: nothing, low: pause, medium: pause, high: pause, unchecked: pause",
+    quiet: "info: nothing, low: dot, medium: dot, high: pause, unchecked: pause",
+  };
+  const tried = async (): Promise<string> => {
+    const out: string[] = [];
+    for (const [name, text] of Object.entries(clips)) {
+      await browser.send("Page.bringToFront", {}, s);
+      await page(s, "__reset()");
+      await paste(s, "ta", "Clean."); // clears the last dot
+      await settledBadge(set, PAGE_MATCH, "");
+      await page(s, "__reset()");
+      await paste(s, "ta", text);
+      if (await warning(s)) {
+        out.push(`${name}: pause`);
+        await choose(s, "Cancel");
+      } else out.push(`${name}: ${(await settledBadge(set, PAGE_MATCH, name === "info" ? "" : "·")) === "·" ? "dot" : "nothing"}`);
+    }
+    return out.join(", ");
+  };
+  const first = await chosen();
+  let got = await tried();
+  record("modes: Balanced", "default, with nothing stored", first === "balanced" && before["mode"] === undefined && got === expected["balanced"], got);
+  for (const mode of ["strict", "quiet"]) {
+    await browser.send("Page.bringToFront", {}, set);
+    await clickSelector(set, `#mode-${mode}`);
+    await sleep(400);
+    const said = String(await page(set, `document.getElementById("status").textContent`));
+    got = await tried();
+    record(`modes: ${mode}`, "chosen in settings, page already open", (await chosen()) === mode && said.toLowerCase().startsWith(mode) && got === expected[mode], got);
+  }
+  const pop = await openPopup(PAGE_MATCH);
+  await browser.send("Page.bringToFront", {}, s);
+  await paste(s, "ta", clips.medium);
+  await reload(pop);
+  await sleep(500);
+  const told = await popupView(pop);
+  record("modes: popup says what the dot was for", "quiet, medium finding", told.text.includes("AWS access key ID") && !/minor/i.test(told.text), JSON.stringify(told.text.slice(0, 160)));
+  await closeSession(pop);
+
+  // The keyboard, and what was written: the mode, and nothing else.
+  await browser.send("Page.bringToFront", {}, set);
+  await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true }, set);
+  await page(set, `document.getElementById("mode-quiet").focus()`);
+  await key(set, { key: "ArrowUp", code: "ArrowUp", vk: 38 });
+  await sleep(400);
+  const after = (await page(set, "chrome.storage.local.get(null)")) as Json;
+  const { mode: now, ...rest } = after;
+  record("modes: arrow keys, and only the mode is stored", "settings page", (await chosen()) === "balanced" && now === "balanced" && JSON.stringify(rest) === JSON.stringify(before), JSON.stringify(after));
+  await closeSession(set);
+  await closeSession(s);
+}
+
 /** A choice in an email field replaces the selected text, as a paste would, though scripts cannot read that selection. */
 async function emailSelection(): Promise<void> {
   const s = await open(`${GRANTED}/fields.html`);
@@ -918,6 +980,7 @@ async function main(): Promise<void> {
       await closeSession(first);
       await explainScenarios();
       await trustScenarios();
+      await modeScenarios();
       if (PART === "3") return;
       const settings = await open(`chrome-extension://${extensionId}/options.html`);
       await page(settings, `(async () => { await chrome.scripting.unregisterContentScripts(); await chrome.storage.local.clear(); })()`);
@@ -1262,7 +1325,7 @@ async function main(): Promise<void> {
     // P9: browser restart with the same profile.
     const kept = { trusted: ["https://chat.example.com"], ignored: { [GRANTED]: ["command.download-and-run"] } };
     const settings = await open(`chrome-extension://${extensionId}/options.html`);
-    await page(settings, `chrome.storage.local.set({ exceptions: ${JSON.stringify(kept)} })`);
+    await page(settings, `chrome.storage.local.set({ mode: "quiet", exceptions: ${JSON.stringify(kept)} })`);
     await sleep(500);
     await browser.close();
     isolated.clear();
@@ -1299,7 +1362,7 @@ async function main(): Promise<void> {
     await page(s, "__reset()");
     await paste(s, "ta", SECRET);
     const loud = !!(await warning(s));
-    record("settings survive a browser restart", "same profile", back2 === extensionId && exceptionText(survived["exceptions"]) === exceptionText(kept) && shownAgain.includes("https://chat.example.com") && quiet && loud, `stored=${exceptionText(survived["exceptions"])} ignored rule still ignored=${quiet} other rules still warn=${loud}`);
+    record("settings survive a browser restart", "same profile", back2 === extensionId && exceptionText(survived["exceptions"]) === exceptionText(kept) && shownAgain.includes("https://chat.example.com") && survived["mode"] === "quiet" && (await page(again2, `document.getElementById("mode-quiet").checked`)) === true && quiet && loud, `mode=${survived["mode"]} stored=${exceptionText(survived["exceptions"])} ignored rule still ignored=${quiet} other rules still warn=${loud}`);
     if (loud) await choose(s, "Cancel");
   } finally {
     await browser.close();

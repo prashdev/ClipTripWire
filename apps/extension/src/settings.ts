@@ -4,6 +4,7 @@
 //
 //   sites   string[]                   host patterns the user turned on
 //   packs   Record<packId, boolean>    rule packs on (true) or off (false)
+//   mode    string                     how serious a finding must be to pause (modes.ts)
 //   exceptions                         made only when the user asks for one:
 //     trusted  string[]                origins whose pastes are not checked
 //     ignored  Record<origin, ruleId[]>  rules not to warn about, per origin
@@ -11,6 +12,7 @@
 import { readExceptions, type Exceptions } from "./exceptions.ts";
 
 export const PACKS_KEY = "packs";
+export const MODE_KEY = "mode";
 export const EXCEPTIONS_KEY = "exceptions";
 
 export async function storedExceptions(): Promise<Exceptions> {

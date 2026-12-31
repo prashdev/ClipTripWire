@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   } else if (kind === "noticed") {
     void chrome.action.setBadgeBackgroundColor({ tabId, color: "#525252" });
     void chrome.action.setBadgeText({ tabId, text: "·" });
-    void chrome.action.setTitle({ tabId, title: "ClipTripwire: your last paste went through, with something minor to note." });
+    void chrome.action.setTitle({ tabId, title: "ClipTripwire: your last paste went through, with something to note." });
   } else if (kind === "cleared") {
     void chrome.action.setBadgeText({ tabId, text: "" });
     void chrome.action.setTitle({ tabId, title: "ClipTripwire" });
