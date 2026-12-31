@@ -6,11 +6,11 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 
 ## Install
 
-1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.6.zip` and `cliptripwire-extension-0.1.0-beta.6.zip.sha256`.
+1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.7.zip` and `cliptripwire-extension-0.1.0-beta.7.zip.sha256`.
 2. Check the download is intact (optional, recommended). In the folder you downloaded to:
-   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.6.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
-   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.6.zip.sha256`
-   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.6.zip.sha256`
+   - **Windows (PowerShell):** `Get-FileHash .\cliptripwire-extension-0.1.0-beta.7.zip -Algorithm SHA256`, then compare the hash with the one in the `.sha256` file and in the release notes. Case does not matter.
+   - **macOS:** `shasum -a 256 -c cliptripwire-extension-0.1.0-beta.7.zip.sha256`
+   - **Linux:** `sha256sum -c cliptripwire-extension-0.1.0-beta.7.zip.sha256`
 
    If they do not match, delete the zip and do not install it.
 3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
@@ -50,7 +50,7 @@ The beta does not update itself. When a new release comes out:
 3. In `chrome://extensions`, click the reload icon on the ClipTripwire card.
 4. Reload pages where you use it.
 
-Chrome shows beta 6 of 0.1.0 as version `0.1.0.6`, because it allows only digits and dots.
+Chrome shows beta 7 of 0.1.0 as version `0.1.0.7`, because it allows only digits and dots.
 
 Keeping the same folder keeps your sites and settings. Chrome identifies a hand-installed extension by its folder, so loading it from a different folder installs it again as a new extension, without your sites and settings.
 
@@ -72,6 +72,7 @@ Nothing you paste leaves your device, it makes no network requests, and its sett
 ## Known limits
 
 - **Pages already open:** after you turn a site on, reload pages that were already open. Until then, the page's own scripts could see a paste first; ClipTripwire says so and offers **Reload page**.
+- **Undo:** it may not remove a paste of more than 32 KB that ClipTripwire put into a plain text box.
 - **Pages that rewrite themselves** with `document.write` are checked, but a script written that way could see a paste first.
 - **What it can't see:** drag and drop, sites you have not turned on, and editors that read the clipboard themselves instead of receiving a paste.
 - **Large clips:** a clean clip over 64 KB is checked in full and then put back by ClipTripwire; in a page without its own paste handling it arrives as plain text, without formatting.

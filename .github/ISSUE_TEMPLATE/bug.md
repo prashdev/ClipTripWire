@@ -14,7 +14,7 @@ For a security vulnerability, do not open an issue: follow SECURITY.md.
 -->
 
 **Where**
-<!-- Extension (version from chrome://extensions, e.g. 0.1.0.6) or playground. -->
+<!-- Extension (version from chrome://extensions, e.g. 0.1.0.7) or playground. -->
 
 **Browser and operating system**
 <!-- For example: Chrome 146 on Windows 11. -->
