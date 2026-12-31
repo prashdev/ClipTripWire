@@ -116,3 +116,13 @@ ol.timeline{list-style:none;padding:0}
 .policy p,.policy li{max-width:none}
 .policy li{margin:8px 0}
 .policy .muted{color:#525252;margin:0 0 26px}
+
+/* Screenshots of real warnings, made by apps/extension/harness/store-shots.ts. */
+.overview #warning{grid-column:1/-1}
+.overview #warning p{max-width:none}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:28px;width:100%}
+.shots figure{margin:0;min-width:0}
+.shots img{display:block;width:100%;height:auto;border-radius:18px}
+.shots figcaption{margin-top:12px;font-size:15px;line-height:1.4;color:#525252}
+.shots figcaption strong{color:#171717}
+@media(max-width:810px){.shots{grid-template-columns:1fr}}
