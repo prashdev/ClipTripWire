@@ -60,7 +60,8 @@ class HTMLTextAreaElement extends HTMLElement {
   constructor() { super("textarea"); this.id = "field"; this.value = ""; this.selectionStart = 0; this.selectionEnd = 0; }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
   dispatchEvent() { return true; }
-  setRangeText(t) { this.value += t; }
+  maxLength = globalThis.__limit ?? -1;
+  setRangeText(t) { this.value += t; __inserted.push(t); }
 }
 class HTMLInputElement extends HTMLTextAreaElement { }
 class DataTransfer { constructor() { this.data = {}; } setData(t, v) { this.data[t] = v; } }
@@ -215,6 +216,22 @@ describe("large clips", () => {
     assert.ok(calls.includes("preventDefault") && calls.includes("stop"));
     assert.deepEqual(list(s, "__inserted"), [text]);
     assert.equal(api(s).state().paused, null, "no warning for a clean clip");
+  });
+
+  it("puts a long text straight into a field, because Chrome's own command freezes the page on many lines", () => {
+    const s = freshSandbox();
+    s["document"].execCommand = () => assert.fail("too slow for a long text");
+    const text = filler(LARGE_CLIP + 1);
+    paste(s, text);
+    assert.deepEqual(list(s, "__inserted"), [text]);
+  });
+
+  it("keeps to a field's own length limit when it puts a long text in", () => {
+    const s = freshSandbox();
+    s["__limit"] = 500;
+    const text = filler(LARGE_CLIP + 1);
+    paste(s, text);
+    assert.deepEqual(list(s, "__inserted"), [text.slice(0, 500)]);
   });
 
   it("pauses a large clip with a secret at the very end, and warns", () => {

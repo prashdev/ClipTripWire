@@ -15,41 +15,31 @@
 <meta property="og:image" content="https://cliptripwire.pages.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="ClipTripwire: check it before you paste it. A tripwire with a notch and a Tripped tag.">
+<meta property="og:image:alt" content="Check it before you paste it. A made-up AWS key is stopped at a red wire and marked Paused.">
 <meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#171717">
+<meta name="theme-color" content="#ffffff">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://cliptripwire.pages.dev/play/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171717'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23cf1826' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315130f'/%3E%3Cpath d='M3 13h10l3 7 3-7h10' fill='none' stroke='%23e0212f' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css">
 <link rel="stylesheet" href="play.css">
-<link rel="stylesheet" href="../motion.css">
 <script src="../motion.js" defer></script>
 <script type="module" src="js/apps/web/playground/src/main.js"></script>
 </head>
 <body>
 <a class="skip" href="#clip">Skip to the playground</a>
 
-<header class="top">
-  <div class="wrap">
-    <a class="mark" href="../">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M3 13h10l3 7 3-7h10" fill="none" stroke="#ff6a4d" stroke-width="3" stroke-linejoin="round"/></svg>
-      ClipTripwire
-    </a>
-    <nav aria-label="Site">
-      <ul>
-        <li><a href="../">Home</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">Privacy</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
-      </ul>
-    </nav>
-  </div>
-</header>
+<header class="top"><div class="wrap">
+<a href="../" class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M3 13h10l3 7 3-7h10"/></svg>ClipTripwire</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="site-nav">Menu</button>
+<nav id="site-nav" aria-label="Main"><a href="../#how">How it works</a><a href="../#checks">What it checks</a><a href="../#privacy">Privacy</a><a href="./" aria-current="page">Playground</a><a class="btn alt small" href="https://github.com/prashdev/ClipTripWire"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4-5.7-3.2-5.7 3.2 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>Star on GitHub</a></nav>
+</div></header>
 
 <main id="main">
   <div class="wrap">
     <div class="intro-block">
-      <span class="tagline">Playground · 34 rules</span><h1>Check before you <em>paste.</em></h1><p class="lede">Try a sample or paste your own text. Checks run locally in this tab.</p>
+      <h1>Try it on your own text.</h1><p class="lede">Paste something, or pick a sample. The check runs in this tab, and nothing you paste is sent anywhere.</p>
     </div>
 
     <div class="samples" role="group" aria-labelledby="samples-label">
@@ -82,12 +72,12 @@
           <div id="checked" class="checked" tabindex="0" role="region" aria-label="Checked text, matches highlighted" hidden></div>
         </div>
         <div class="actions">
-          <button type="button" id="check" class="btn">Check</button>
-          <button type="button" id="edit" class="btn" hidden>Edit text</button>
-          <button type="button" id="copy-redact" class="btn btn-quiet" disabled>Copy redacted</button>
-          <button type="button" id="copy-defang" class="btn btn-quiet" disabled>Copy defanged</button>
-          <button type="button" id="copy-clean" class="btn btn-quiet" disabled>Copy cleaned</button>
-          <button type="button" id="clear" class="btn btn-quiet">Clear</button>
+          <button type="button" id="check" class="btn main">Check</button>
+          <button type="button" id="edit" class="btn main" hidden>Edit text</button>
+          <button type="button" id="copy-redact" class="btn alt" disabled>Copy redacted</button>
+          <button type="button" id="copy-defang" class="btn alt" disabled>Copy defanged</button>
+          <button type="button" id="copy-clean" class="btn alt" disabled>Copy cleaned</button>
+          <button type="button" id="clear" class="btn alt">Clear</button>
         </div>
         <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
         <div id="redacted-wrap" class="redacted-wrap" hidden>
@@ -110,37 +100,25 @@
     <noscript><p class="noscript">The checks run as a script in this tab, so the playground needs JavaScript. Without it, nothing is checked and nothing is sent anywhere.</p></noscript>
 
     <section class="notes" aria-label="About this playground">
-      <div>
-        <h2>What it checks</h2>
+      <details><summary><h2>What it checks</h2></summary>
         <p>Nineteen secrets rules: API keys and tokens from GitHub, GitLab, Slack, Stripe, Google, OpenAI, Anthropic, npm, SendGrid and AWS; private keys; JSON Web Tokens; passwords in web addresses, config files and connection strings; and long random values given names like <code>token</code> or <code>api_key</code>.</p>
         <p>Ten command rules: a download piped straight into a shell or into PowerShell; PowerShell started with its window hidden or with its command encoded in base64; a command dressed up with a reassuring comment, as on fake "verify you are human" pages; turning off Defender, the firewall or PowerShell's script checks; and deletes or disk formats aimed at the whole system or your home folder.</p>
         <p>Five hidden-text rules: sentences written in invisible Unicode tag characters, which the highlight spells out; runs of zero-width characters; single invisible characters in places that do not need them; text-direction controls that make a line read differently from what it is; and stock phrases aimed at AI assistants, shown as information only, because articles about those attacks use the same words.</p>
-      </div>
-      <div>
-        <h2>What it does not</h2>
+      </details>
+      <details id="limits"><summary><h2>What it does not catch</h2></summary>
         <p>The playground does not check lookalike links or personal details, and text hidden only in the formatted version of a copy never reaches this page, which receives plain text. "No rule matched" means none of the thirty-four fired. It does not mean the text is fine to share or to run. A rule can also fire on something harmless, such as a sample token from documentation or an installer you meant to run. Copy redacted replaces secrets. Copy defanged and Copy cleaned redact secrets first, then defang commands or remove hidden characters. No copy removes phrases aimed at AI assistants; delete those lines yourself.</p>
-      </div>
-      <div>
-        <h2>Where your text goes</h2>
+      </details>
+      <details><summary><h2>Where your text goes</h2></summary>
         <p>Nowhere. It is checked by a worker in this tab. The page's Content Security Policy blocks every outgoing connection, and nothing is saved, logged or kept after you press Clear or leave the page. The host receives a request when you load the page. <a href="https://github.com/prashdev/ClipTripWire/blob/main/docs/architecture.md">How this is checked</a>.</p>
-      </div>
+      </details>
     </section>
   </div>
 </main>
 
-<footer>
-  <div class="wrap">
-    <nav aria-label="Project links">
-      <ul class="foot-links">
-        <li><a href="https://github.com/prashdev/ClipTripWire">GitHub</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">PRIVACY.md</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire/blob/main/SECURITY.md">SECURITY.md</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire/releases">Releases</a></li>
-        <li><a href="https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md">Report a false positive</a></li>
-      </ul>
-    </nav>
-    <p><a href="https://github.com/prashdev/ClipTripWire/blob/main/LICENSE">Apache licence</a> · Adapted interface for ClipTripwire.</p>
-  </div>
-</footer>
+<footer class="foot" id="footer"><div class="wrap">
+<div class="rail" aria-hidden="true"><svg class="notch" viewBox="0 0 44 20"><path class="gap" d="M13 0h18v4H13z"/><path d="M1 2h14l7 15 7-15h14"/></svg></div>
+<a class="brand" href="../"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M3 13h10l3 7 3-7h10"/></svg>ClipTripwire</a>
+<div class="links"><a href="https://github.com/prashdev/ClipTripWire">GitHub</a><a href="https://github.com/prashdev/ClipTripWire/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/prashdev/ClipTripWire/blob/main/SECURITY.md">Security</a><a href="https://github.com/prashdev/ClipTripWire/releases">Releases</a><a href="https://github.com/prashdev/ClipTripWire/issues/new?template=false-positive.md">Report a false positive</a></div>
+</div></footer>
 </body>
 </html>

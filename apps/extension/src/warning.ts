@@ -63,14 +63,14 @@ const ASK_MS = 500;
 // see-through warning as one the page has hidden.
 const CSS = `
 :host{all:initial}
-dialog{color-scheme:light;--card:#fff;--soft:#f2f2f2;--ink:#171717;--on-ink:#fff;--hover:#333;--muted:#525252;--line:#cdcdcd;--shadow:#171717;--alert:#c61624;--on-alert:#fff;--risk:#ffd9dc;
-  box-sizing:border-box;width:36rem;max-width:calc(100vw - 2rem);padding:22px 24px 18px;border:1px solid var(--ink);border-radius:18px;background:var(--card);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif;box-shadow:5px 6px var(--shadow)}
-@media (prefers-color-scheme:dark){dialog{color-scheme:dark;--card:#202020;--soft:#333;--ink:#fafafa;--on-ink:#171717;--hover:#d6d6d6;--muted:#bdbdbd;--line:#4a4a4a;--shadow:#4a4a4a;--alert:#ff7a82;--on-alert:#171717;--risk:#6d1f27}}
+dialog{color-scheme:light;--sans:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,Menlo,monospace;--card:#fff;--soft:#f4f4f6;--ink:#111113;--on-ink:#fff;--hover:#333;--muted:#5a5a60;--line:#dedee2;--edge:transparent;--alert:#c61624;--on-alert:#fff;--risk:#ffd9dc;
+  box-sizing:border-box;width:36rem;max-width:calc(100vw - 2rem);padding:22px 24px 18px;border:1px solid var(--edge);border-radius:24px;background:var(--card);color:var(--ink);font:15px/1.45 var(--sans);box-shadow:0 2px 6px rgba(0,0,0,.14),0 30px 80px -10px rgba(0,0,0,.45)}
+@media (prefers-color-scheme:dark){dialog{color-scheme:dark;--card:#1e1e21;--soft:#303035;--ink:#fafafa;--on-ink:#151517;--hover:#d6d6d9;--muted:#b9b9c0;--line:#48484e;--edge:#48484e;--alert:#ff7a82;--on-alert:#151517;--risk:#6d1f27}}
 dialog::backdrop{background:rgba(23,23,23,.5)}
 .head{display:flex;align-items:center;gap:12px}
 .alert-mark{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--alert);color:var(--on-alert)}
-.mark{--bar:linear-gradient(currentColor,currentColor);width:14px;height:14px;background:var(--bar) 0 0/14px 2px,var(--bar) 0 100%/14px 2px,var(--bar) 3px 0/3px 14px,var(--bar) 8px 0/3px 14px;background-repeat:no-repeat}
-h2{margin:0;font:bold 22px/1.2 Arial,Helvetica,sans-serif;letter-spacing:-.035em}
+.mark{width:22px;height:10.4px;margin-top:2px;background:currentColor;clip-path:polygon(0 0,42.3% 0,50% 38.2%,57.7% 0,100% 0,100% 24.4%,65.4% 24.4%,50% 100%,34.6% 24.4%,0 24.4%)}
+h2{margin:0;font:650 22px/1.2 var(--sans);letter-spacing:-.03em}
 p{margin:10px 0 0;color:var(--muted)}
 .cards{max-height:max(9rem,calc(100vh - 24.75rem));overflow-y:auto;margin:14px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--line)}
 .cards:focus-visible{outline:3px solid var(--alert);outline-offset:2px}
@@ -81,7 +81,7 @@ li>.sev{grid-column:2}
 li p{margin:0;line-height:1.4}
 .excerpt{margin-top:5px}
 .label{display:block;margin-bottom:3px;font-size:12px;font-weight:bold;color:var(--muted)}
-.clip{display:block;overflow:hidden;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font:13px/1.5 "Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.clip{display:block;overflow:hidden;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
 .excerpt:has(details[open])>.clip{display:none}
 .note{font-weight:normal}
 summary{display:inline-block;padding:4px 2px;font-size:13px;font-weight:bold;text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:var(--ink)}
@@ -93,22 +93,22 @@ details p{margin-top:4px;font-size:13px}
 .change{margin-top:5px;color:var(--ink)}
 .change b,.what b{font-weight:bold}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;text-transform:none}
-.sev{font:bold 12px/1 "Courier New",monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--ink)}
+.sev{font:600 12px/1 var(--sans);text-transform:capitalize;padding:4px 9px;border-radius:99px;background:var(--soft);color:var(--ink)}
 .sev.high{background:var(--alert);color:var(--on-alert)}
 .sev.medium{background:var(--ink);color:var(--on-ink)}
 .buttons{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:9px 14px;margin-top:14px}
 .what{margin:0;font-size:14px;line-height:1.35}
 @media (max-width:30rem){dialog{padding:18px 16px 14px}.buttons{grid-template-columns:1fr;gap:4px}.what{margin-bottom:6px}}
-button{font:bold 14px/1.35 Arial,Helvetica,sans-serif;min-height:40px;padding:9px 15px;border-radius:9px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button{font:600 14px/1.35 var(--sans);min-height:40px;padding:9px 18px;border-radius:99px;border:1px solid var(--muted);background:transparent;color:var(--ink);cursor:pointer}
 button:hover{background:var(--soft)}
-button.primary{background:var(--ink);color:var(--on-ink)}
+button.primary{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
 button.primary:hover{background:var(--hover)}
 button.link{border-color:transparent;padding:10px 8px;justify-self:start;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid var(--alert);outline-offset:3px}
 [hidden]{display:none!important}
 .blocked:empty{display:none}
 .rule{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 12px;margin-top:4px}
-.rule code{font:12px/1.4 "Courier New",monospace;color:var(--muted);overflow-wrap:anywhere}
+.rule code{font:12px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
 .rule p,.end p{font-size:13px}
 button.quiet{min-height:28px;padding:3px 4px;border:0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .end{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
@@ -122,7 +122,7 @@ button.quiet{min-height:28px;padding:3px 4px;border:0;font-size:13px;text-decora
   button{transition:background-color .2s}
 }
 @media (forced-colors:active){
-  .mark{forced-color-adjust:none;color:CanvasText}
+  .mark{forced-color-adjust:none;background:CanvasText}
   .alert-mark,.sev,.clip{border:1px solid CanvasText}
 }
 `;
