@@ -73,10 +73,11 @@ function finding(severity, regions, html) {
 }
 export function concealedText(html, finding) {
     const { visible, hidden, regions } = readHtml(html);
+    const spans = new Set(finding.spans.map((s) => s.start));
     let words = "";
     let last = null;
     for (const r of regions) {
-        if (!finding.spans.some((s) => s.start === r.start && s.end === r.end))
+        if (!spans.has(r.start))
             continue;
         if (last && r.from > last.to && hidden.slice(last.to, r.from).trim() !== "")
             words += " … ";

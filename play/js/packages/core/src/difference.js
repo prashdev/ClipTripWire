@@ -24,7 +24,7 @@ function mismatch(text, href) {
 }
 function align(pieces, text) {
     const target = squeeze(text);
-    let ways = new Map([[0, { held: [], sure: true }]]);
+    let ways = new Map([[0, { held: null, sure: true }]]);
     for (const [i, piece] of pieces.entries()) {
         const want = squeeze(piece.text);
         if (want === "")
@@ -35,14 +35,19 @@ function align(pieces, text) {
             if (piece.hidden)
                 reach(at, way.held, way.sure);
             if (target.startsWith(want, at))
-                reach(at + want.length, piece.hidden ? [...way.held, i] : way.held, way.sure);
+                reach(at + want.length, piece.hidden ? { piece: i, before: way.held } : way.held, way.sure);
         }
         if (next.size === 0 || next.size > MAX_WAYS)
             return null;
         ways = next;
     }
     const end = ways.get(target.length);
-    return end ? { held: new Set(end.held), sure: end.sure } : null;
+    if (!end)
+        return null;
+    const held = new Set();
+    for (let h = end.held; h; h = h.before)
+        held.add(h.piece);
+    return { held, sure: end.sure };
 }
 export function compareHtml(input, finding) {
     if (finding.ruleId !== HTML_RULE_ID)
@@ -70,7 +75,8 @@ export function compareHtml(input, finding) {
             all.push({ text, hidden, region: hidden ? event.region : -1, link: false });
         }
     });
-    const flagged = regions.map((r) => finding.spans.some((s) => s.start === r.start && s.end === r.end));
+    const spans = new Set(finding.spans.map((s) => s.start));
+    const flagged = regions.map((r) => spans.has(r.start));
     const kept = [];
     for (const piece of all) {
         const region = regions[piece.region];
