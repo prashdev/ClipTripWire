@@ -106,6 +106,10 @@ For beta 6. A second review before the Chrome Web Store found these in betas 1 t
 
 One gap remains in the first: a script that a page writes into itself runs before ClipTripwire listens again, so a paste listener it adds to the window could see a paste first.
 
+## Fixed after beta 6
+
+For beta 7. `document.execCommand("insertText")` slows down sharply with the number of lines: in Chrome 159, 0.7 s for 64 KB in 80-character lines and 10 s for 250 KB. Text over 32 KB now goes into a plain field with `setRangeText`, which took under 0.05 s, within the field's `maxLength`. Undo cannot remove a paste made this way. A `contenteditable` that does not handle pastes itself still uses the command: 100 KB took about 0.9 s.
+
 ## Manual Chrome checklist (before merging or publishing)
 
 In current Chrome stable on Windows, with a fresh profile. Record each result in this file.

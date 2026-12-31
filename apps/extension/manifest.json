@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ClipTripwire",
   "short_name": "ClipTripwire",
-  "version": "0.1.0.6",
+  "version": "0.1.0.7",
   "description": "Warns before you paste a secret, a risky command or hidden text into a site you choose. Checks run on your device.",
   "minimum_chrome_version": "116",
   "icons": {
