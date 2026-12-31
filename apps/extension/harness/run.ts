@@ -564,6 +564,70 @@ async function crashScenario(): Promise<void> {
   await closeSession(s);
 }
 
+/** Pages that write themselves again with document.write, which removes every listener on the window. */
+async function rewrittenPages(): Promise<void> {
+  const area = "<textarea id='ta'></textarea><textarea id='src'></textarea>";
+  const write = (doc: string) => `${doc}.open(); ${doc}.write("${area}"); ${doc}.close();`;
+  const cases = {
+    "the page itself": `window.__d = () => document; ${write("document")}`,
+    "an empty frame, written at once": `const f = document.createElement("iframe"); document.body.append(f); ${write("f.contentDocument")} window.__d = () => f.contentDocument;`,
+    "an empty frame, written later": `const f = document.createElement("iframe"); document.body.append(f); await new Promise((r) => setTimeout(r, 400)); ${write("f.contentDocument")} window.__d = () => f.contentDocument;`,
+  };
+  for (const [name, script] of Object.entries(cases)) {
+    const s = await open(`${GRANTED}/frame-child.html`);
+    await page(s, `(async () => { ${script} })()`);
+    await sleep(200);
+    await page(s, `(() => { const a = __d().getElementById("src"); a.value = ${JSON.stringify(SECRET)}; __d().defaultView.focus(); a.focus(); a.select(); })()`);
+    await copyKey(s);
+    await page(s, `__d().getElementById("ta").focus()`);
+    await pasteKey(s);
+    await sleep(300);
+    const w = await warning(s);
+    const empty = (await page(s, `__d().getElementById("ta").value`)) === "";
+    record("page rewritten with document.write", name, !!w && empty, `warning=${!!w} nothing inserted=${empty}`);
+    await closeSession(s);
+  }
+}
+
+/** Where a paste put back by ClipTripwire must arrive, or must not. */
+async function unusualTargets(): Promise<void> {
+  const s = await open(`${GRANTED}/fields.html`);
+  const large = CLEAN.repeat(1000);
+  const pasted = async (text: string, focus: string): Promise<boolean> => {
+    await copy(s, text);
+    await page(s, focus);
+    await pasteKey(s);
+    await sleep(500);
+    return !!(await warning(s));
+  };
+
+  await page(s, `(() => { const h = document.createElement("div"); document.body.prepend(h); window.__in = document.createElement("textarea"); h.attachShadow({ mode: "closed" }).append(window.__in); })()`);
+  let warned = await pasted(SECRET, "__in.focus()");
+  await choose(s, "Paste anyway");
+  let value = String(await page(s, "__in.value"));
+  record("field in a closed shadow root", "Paste anyway", warned && value === SECRET, `warning=${warned} arrived=${value === SECRET}`);
+  warned = await pasted(large, "__in.value = ''; __in.focus()");
+  value = String(await page(s, "__in.value"));
+  record("field in a closed shadow root", "large clean paste", !warned && value === large, `warning=${warned} arrived=${value === large}`);
+
+  await page(s, `(() => { const t = document.createElement("textarea"); t.id = "locked"; t.readOnly = true; document.body.prepend(t); })()`);
+  warned = await pasted(SECRET, `document.getElementById("locked").focus()`);
+  await choose(s, "Paste anyway");
+  value = String(await page(s, `document.getElementById("locked").value`));
+  record("read-only field", "Paste anyway", warned && value === "", `warning=${warned} still empty=${value === ""}`);
+
+  await page(s, `document.addEventListener("paste", (e) => { window.__got = e.clipboardData.getData("text/plain").replace(/\\r\\n/g, "\\n"); e.preventDefault(); })`);
+  warned = await pasted(SECRET, "window.__got = null; document.activeElement.blur()");
+  const early = await page(s, "window.__got");
+  await choose(s, "Paste anyway");
+  value = String(await page(s, "window.__got"));
+  record("page that takes pastes without a text field", "Paste anyway", warned && early === null && value === SECRET, `warning=${warned} page saw nothing before the choice=${early === null} arrived=${value === SECRET}`);
+  warned = await pasted(large, "window.__got = null; document.activeElement.blur()");
+  value = String(await page(s, "window.__got"));
+  record("page that takes pastes without a text field", "large clean paste", !warned && value === large, `warning=${warned} arrived=${value === large}`);
+  await closeSession(s);
+}
+
 /** What the warning explains, drawn by the browser: safe excerpts, both themes, the keyboard, and small windows. */
 async function explainScenarios(): Promise<void> {
   const s = await open(`${GRANTED}/fields.html`);
@@ -1078,6 +1142,8 @@ async function main(): Promise<void> {
       await emailSelection();
       await togetherScenarios();
       await crashScenario();
+      await rewrittenPages();
+      await unusualTargets();
       await frameFallback();
       await schemeScenarios();
       // Back to a site that is not turned on, for the rest.

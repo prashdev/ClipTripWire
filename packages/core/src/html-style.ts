@@ -51,7 +51,9 @@ function length(value: string | undefined): number {
 }
 
 /** Splits declarations at semicolons outside quotes and brackets. A later one wins, unless an earlier one is !important. */
-function declarations(style: string): Map<string, string> {
+function declarations(written: string): Map<string, string> {
+  // Comments can stand anywhere, even between a property and its value.
+  const style = written.includes("/*") ? written.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ") : written;
   const out = new Map<string, string>();
   const important = new Set<string>();
   let start = 0;

@@ -13,7 +13,7 @@ Check it before you paste it.
 
 Website: <https://cliptripwire.pages.dev/>
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://cliptripwire.pages.dev/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 5. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.5) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://cliptripwire.pages.dev/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 6. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.6) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
 
 ---
 
