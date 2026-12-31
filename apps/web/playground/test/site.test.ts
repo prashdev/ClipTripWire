@@ -17,7 +17,7 @@ const PAGES = {
   playground: readText("apps/web/playground/index.html"),
 };
 const README = readText("README.md");
-const SITE = "https://prashdev.github.io/ClipTripWire/";
+const SITE = "https://cliptripwire.pages.dev/";
 
 const count = (pack: string) => rulePacks.find((p) => p.id === pack)?.ruleIds.length ?? 0;
 const LIVE = { secrets: count("secrets"), commands: count("commands"), hidden: count("hidden-text") };
@@ -125,7 +125,7 @@ describe("live and planned claims", () => {
     for (const m of PAGES.landing.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
       const host = (m[1] ?? "").toLowerCase();
       // www.w3.org is the SVG namespace in the favicon data URL: a name, not a request.
-      assert.match(host, /^(?:github\.com|prashdev\.github\.io|www\.w3\.org|[a-z0-9.-]*example\.(?:com|invalid))$/, `unexpected host ${host}`);
+      assert.match(host, /^(?:github\.com|cliptripwire\.pages\.dev|www\.w3\.org|[a-z0-9.-]*example\.(?:com|invalid))$/, `unexpected host ${host}`);
     }
   });
 
@@ -190,7 +190,7 @@ for (const [name, html] of Object.entries(PAGES)) {
       assert.ok((meta(html, "property", "og:description") ?? "").length > 40);
       assert.equal(meta(html, "property", "og:image"), `${SITE}og.png`);
       assert.ok(meta(html, "property", "og:image:alt"));
-      assert.match(meta(html, "property", "og:url") ?? "", /^https:\/\/prashdev\.github\.io\/ClipTripWire\//);
+      assert.match(meta(html, "property", "og:url") ?? "", /^https:\/\/cliptripwire\.pages\.dev\//);
       assert.equal(meta(html, "name", "twitter:card"), "summary_large_image");
       assert.ok(meta(html, "name", "theme-color"));
     });

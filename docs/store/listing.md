@@ -65,7 +65,7 @@ WHAT IT CANNOT DO
 
 **Store icon:** `apps/extension/icons/icon-128.png`.
 
-**Homepage URL:** `https://prashdev.github.io/ClipTripWire/`
+**Homepage URL:** `https://cliptripwire.pages.dev/`
 
 **Support URL:** `https://github.com/prashdev/ClipTripWire/issues`
 
@@ -116,7 +116,7 @@ Leave the rest unticked. "Web history" does not apply: it keeps only the list of
 
 All three certifications are true of the extension: data is not sold or passed to third parties, is not used for anything but the single purpose, and is not used for credit or lending.
 
-**Privacy policy URL:** `https://prashdev.github.io/ClipTripWire/privacy/`. The page must be live before submitting.
+**Privacy policy URL:** `https://cliptripwire.pages.dev/privacy/`. The page must be live before submitting.
 
 ## Distribution
 
