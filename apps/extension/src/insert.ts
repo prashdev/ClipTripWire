@@ -10,6 +10,8 @@
 // 3. setRangeText for <input> and <textarea> (or adding to the end, for field
 //    types without a selection), followed by an input event. Never into a
 //    read-only or disabled field, which a normal paste leaves alone too.
+//    A long text skips step 2: Chrome takes seconds over one with many lines,
+//    and the page is frozen meanwhile. The cost is that Undo cannot remove it.
 //
 // Where the paste was not going into a text field, only the first applies.
 
@@ -19,6 +21,9 @@ export type PasteTarget =
   /** Not a text field: a board or canvas that takes pastes through a listener of its own. */
   | { kind: "page"; el: Element }
   | { kind: "none" };
+
+/** In Chrome 159, 64 KB in 80-character lines took execCommand 0.7 s and 250 KB took 10 s; setRangeText took under 0.05 s. */
+const LONG = 32 * 1024;
 
 export type InsertedBy = "page-paste-handler" | "execCommand" | "setRangeText" | "nothing";
 
@@ -112,11 +117,17 @@ export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, 
   if (!el.dispatchEvent(event)) return "page-paste-handler";
   if (target.kind === "page" || (target.kind === "field" && (target.el.readOnly || target.el.disabled))) return "nothing";
 
-  if (document.execCommand("insertText", false, text)) return "execCommand";
+  const long = target.kind === "field" && target.start !== null && text.length > LONG;
+  if (!long && document.execCommand("insertText", false, text)) return "execCommand";
 
   if (target.kind === "field") {
     const { start, end } = target;
-    if (start !== null && end !== null && target.el.selectionStart !== null) target.el.setRangeText(text, start, end, "end");
+    if (start !== null && end !== null && target.el.selectionStart !== null) {
+      // A field's own limit holds for a normal paste, so it holds here too.
+      const { maxLength, value } = target.el;
+      const room = maxLength < 0 ? text.length : Math.max(0, maxLength - (value.length - (end - start)));
+      target.el.setRangeText(text.slice(0, room), start, end, "end");
+    }
     else target.el.value += text;
     target.el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertFromPaste", data: text }));
     return "setRangeText";
