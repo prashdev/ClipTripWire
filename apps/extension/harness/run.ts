@@ -668,7 +668,7 @@ async function explainScenarios(): Promise<void> {
       }
       return { worst: Math.round(worst * 10) / 10, back: getComputedStyle(this).backgroundColor, cards: this.querySelectorAll("li").length };
     `);
-    const themed = theme === "light" ? look?.back === "rgb(255, 255, 255)" : look?.back === "rgb(32, 32, 32)";
+    const themed = theme === "light" ? look?.back === "rgb(255, 255, 255)" : look?.back === "rgb(30, 30, 33)";
     record("explanations: readable", `${theme} mode`, themed && look.worst >= 4.5 && look.cards === 6, `lowest contrast ${look?.worst}:1, background ${look?.back}, ${look?.cards} cards`);
     await choose(s, "Cancel");
   }
@@ -983,9 +983,11 @@ async function togetherScenarios(): Promise<void> {
   while (!opened && performance.now() - started < 10_000) opened = await warning(s);
   const ms = Math.round(performance.now() - started);
   const size = opened ? textOf(opened.host).length : 0;
+  const chosen = performance.now();
   await choose(s, "Paste safer version");
   const fixed = await value("ta");
-  record("large paste with 3,900 secrets", "250 KB", !!opened && ms < 3000 && size < 14_000 && fixed.split("[redacted: aws-secret-access-key]").length === 3901 && !fixed.includes("wJalr"), `warning open after ${ms} ms, ${size} characters drawn including its styles, all redacted=${!fixed.includes("wJalr")}`);
+  const took = Math.round(performance.now() - chosen);
+  record("large paste with 3,900 secrets", "250 KB", !!opened && ms < 3000 && took < 3000 && size < 14_000 && fixed.split("[redacted: aws-secret-access-key]").length === 3901 && !fixed.includes("wJalr"), `warning open after ${ms} ms, pasted ${took} ms after the choice, ${size} characters drawn including its styles, all redacted=${!fixed.includes("wJalr")}`);
 
   // What a screen reader is told.
   await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true }, s);

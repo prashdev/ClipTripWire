@@ -50,7 +50,7 @@ describe("site build", () => {
 
   it("puts the landing page at the root and the playground at /play/", () => {
     const site = join(dir, "site");
-    for (const f of ["index.html", "site.css", "site.js", "motion.css", "motion.js", "og.png", "play/index.html", "play/play.css"]) {
+    for (const f of ["index.html", "site.css", "site.js", "motion.js", "og.png", "play/index.html", "play/play.css"]) {
       assert.ok(existsSync(join(site, f)), f);
     }
     assert.equal(readFileSync(join(site, "index.html"), "utf8"), readText("ClipTripWire/index.html"));
