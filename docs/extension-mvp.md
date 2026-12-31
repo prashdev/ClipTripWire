@@ -102,6 +102,8 @@ For beta 6. A second review before the Chrome Web Store found these in betas 1 t
 | **Paste anyway** wrote into read-only fields | Nothing is written into a read-only or disabled field |
 | A copy with very many hidden pieces froze the page, in the check and in the safer version | Both stop when their time is up. The paste is then paused as not fully checked, and the safer version is the visible text |
 
+**Checked by hand** in ordinary Chrome on Windows on 2026-12-31, all passed: an ordinary paste and the three buttons in ChatGPT, and a page rewritten with `document.write`. The other fixes were tested by the harness and unit tests only.
+
 One gap remains in the first: a script that a page writes into itself runs before ClipTripwire listens again, so a paste listener it adds to the window could see a paste first.
 
 ## Manual Chrome checklist (before merging or publishing)
