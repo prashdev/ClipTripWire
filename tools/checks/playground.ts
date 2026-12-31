@@ -85,7 +85,7 @@ export function checkCsp(html: string): string[] {
   return issues;
 }
 
-const ALLOWED_ABSOLUTE_URL = /^https:\/\/(?:github\.com\/prashdev\/ClipTripWire(?:[/#][^"\s]*)?|prashdev\.github\.io\/ClipTripWire\/[^"\s]*)$/;
+const ALLOWED_ABSOLUTE_URL = /^https:\/\/(?:github\.com\/prashdev\/ClipTripWire(?:[/#][^"\s]*)?|cliptripwire\.pages\.dev\/(?:privacy\/|play\/)?)$/;
 
 /** Inline code, external resources and other things the playground page must not have. */
 export function checkHtml(html: string): string[] {

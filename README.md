@@ -11,9 +11,9 @@
 
 Check it before you paste it.
 
-Website: <https://prashdev.github.io/ClipTripWire/>
+Website: <https://cliptripwire.pages.dev/>
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://prashdev.github.io/ClipTripWire/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 5. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.5) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://cliptripwire.pages.dev/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 5. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.5) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
 
 ---
 
@@ -33,7 +33,7 @@ Clipboard managers make some of this worse: they keep a searchable history, so a
 
 ClipTripwire sits between copy and paste and checks the content **on your device**. When something looks risky it tells you what it found and why, and you decide what happens next. It does not block silently and it does not phone home.
 
-Live checks run in the [web playground](https://prashdev.github.io/ClipTripWire/play/) today: 34 rules in three packs. The rest are planned.
+Live checks run in the [web playground](https://cliptripwire.pages.dev/play/) today: 34 rules in three packs. The rest are planned.
 
 | Check | Status | Example of what it catches |
 | --- | --- | --- |
