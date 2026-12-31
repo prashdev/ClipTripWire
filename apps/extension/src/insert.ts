@@ -8,11 +8,16 @@
 // 2. document.execCommand("insertText"), which keeps the undo history and
 //    fires beforeinput and input events as a typed insertion does;
 // 3. setRangeText for <input> and <textarea> (or adding to the end, for field
-//    types without a selection), followed by an input event.
+//    types without a selection), followed by an input event. Never into a
+//    read-only or disabled field, which a normal paste leaves alone too.
+//
+// Where the paste was not going into a text field, only the first applies.
 
 export type PasteTarget =
   | { kind: "field"; el: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }
   | { kind: "editable"; el: HTMLElement; range: Range | null }
+  /** Not a text field: a board or canvas that takes pastes through a listener of its own. */
+  | { kind: "page"; el: Element }
   | { kind: "none" };
 
 export type InsertedBy = "page-paste-handler" | "execCommand" | "setRangeText" | "nothing";
@@ -21,14 +26,34 @@ function isField(el: unknown): el is HTMLInputElement | HTMLTextAreaElement {
   return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(?:text|search|url|email|tel|password|number|)$/.test(el.type));
 }
 
-function selectionFor(el: HTMLElement): Selection | null {
+function selectionFor(el: Element): Selection | null {
   const root = el.getRootNode();
   const shadowSelection = (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection;
   return root instanceof ShadowRoot && shadowSelection ? shadowSelection.call(root) : document.getSelection();
 }
 
+/**
+ * What has focus inside `node`, through shadow roots the page has closed. The
+ * event names only the element such a root hangs on, not the field in it.
+ */
+function focusedWithin(node: EventTarget | undefined): Element | null {
+  let found: Element | null = null;
+  try {
+    while (node instanceof HTMLElement) {
+      const inner: Element | null = chrome.dom.openOrClosedShadowRoot(node)?.activeElement ?? null;
+      if (inner) found = inner;
+      node = inner ?? undefined;
+    }
+  } catch {
+    // The extension was reloaded or removed: go by what the event says.
+  }
+  return found;
+}
+
 export function capture(event: Event): PasteTarget {
-  for (const node of event.composedPath()) {
+  const path = event.composedPath();
+  const inner = focusedWithin(path[0]);
+  for (const node of inner ? [inner, ...path] : path) {
     if (isField(node)) {
       return { kind: "field", el: node, start: node.selectionStart, end: node.selectionEnd };
     }
@@ -38,7 +63,8 @@ export function capture(event: Event): PasteTarget {
       return { kind: "editable", el: node, range };
     }
   }
-  return { kind: "none" };
+  const at = inner ?? path[0];
+  return at instanceof Element ? { kind: "page", el: at } : { kind: "none" };
 }
 
 /**
@@ -62,17 +88,17 @@ export function release(target: PasteTarget): void {
 /** Puts focus back where the paste was going, without inserting anything. */
 export function refocus(target: PasteTarget): void {
   if (target.kind === "none") return;
-  target.el.focus({ preventScroll: true });
+  if (target.el instanceof HTMLElement) target.el.focus({ preventScroll: true });
   if (target.kind === "field") restoreSelection(target);
 }
 
 export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, html: string | null = null): InsertedBy {
   if (target.kind === "none") return "nothing";
   const { el } = target;
-  el.focus({ preventScroll: true });
+  if (el instanceof HTMLElement) el.focus({ preventScroll: true });
   if (target.kind === "field") {
     restoreSelection(target);
-  } else if (target.range) {
+  } else if (target.kind === "editable" && target.range) {
     const selection = selectionFor(el);
     selection?.removeAllRanges();
     selection?.addRange(target.range);
@@ -84,6 +110,7 @@ export function insert(target: PasteTarget, text: string, ours: WeakSet<Event>, 
   const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true, composed: true });
   ours.add(event);
   if (!el.dispatchEvent(event)) return "page-paste-handler";
+  if (target.kind === "page" || (target.kind === "field" && (target.el.readOnly || target.el.disabled))) return "nothing";
 
   if (document.execCommand("insertText", false, text)) return "execCommand";
 

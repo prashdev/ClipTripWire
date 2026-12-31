@@ -389,10 +389,20 @@ function applySettings(value: unknown): void {
 if (!g.__cliptripwire) {
   g.__cliptripwire = { state, choose: (choice) => resolve(choice, true) };
   if (TEST_HOOKS) g.__cliptripwireTest = { scans: [], inserted: [], types: [], scan };
-  window.addEventListener("paste", onPaste, true);
-  window.addEventListener("pagehide", () => {
+  const onLeave = () => {
     if (pending?.hidden || noticed.length > 0) signal("cleared");
-  });
+  };
+  const listen = () => {
+    window.addEventListener("paste", onPaste, true);
+    window.addEventListener("pagehide", onLeave);
+  };
+  listen();
+  // A page that rewrites itself with document.open or document.write, as some
+  // editors do with the frame they type in, removes every listener on the
+  // window, this script's included. That also replaces the document's root
+  // element, so listen again whenever it changes. Adding a listener that is
+  // still there does nothing.
+  new MutationObserver(listen).observe(document, { childList: true });
   void chrome.storage.local.get([PACKS_KEY, MODE_KEY, EXCEPTIONS_KEY]).then((stored) => {
     applySettings(stored[PACKS_KEY]);
     mode = readMode(stored[MODE_KEY]);

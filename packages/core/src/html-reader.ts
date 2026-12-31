@@ -43,7 +43,7 @@ interface Context {
 
 const ROOT: Context = { hides: null, invisible: false, tinyFont: false, colour: null, background: null, clipsToText: false };
 const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
-const RAW = new Set("style script title textarea template noscript iframe xmp svg math".split(" "));
+const RAW = new Set("style script title textarea template noscript iframe xmp".split(" "));
 const BLOCK = new Set("address article aside blockquote caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table tr ul".split(" "));
 const REOPENS: Record<string, readonly string[]> = { li: ["ul", "ol"], td: ["tr", "table"], th: ["tr", "table"], tr: ["table"], dt: ["dl"], dd: ["dl"], option: ["select"] };
 const SAME_AS: Record<string, readonly string[]> = { td: ["td", "th"], th: ["td", "th"], dt: ["dt", "dd"], dd: ["dt", "dd"] };
@@ -223,6 +223,9 @@ export function readHtml(html: string, tell?: (event: HtmlEvent) => void): HtmlT
     const parents = REOPENS[name];
     if (parents) closeNearest(SAME_AS[name] ?? [name], parents, 50);
     if (VOID.has(name)) continue;
+    // Only drawings and formulas have elements that close themselves; elsewhere browsers ignore the slash.
+    const foreign = name === "svg" || name === "math" || (open.get("svg") ?? 0) > 0 || (open.get("math") ?? 0) > 0;
+    if (foreign && html.charAt(end - 1) === "/") continue;
 
     if (tell && name === "a") tell({ kind: "link", href: linkTarget(html.slice(nameAt + name.length, end)) ?? "" });
     const { style, hidden: attribute } = hidingAttributes(html.slice(nameAt + name.length, end));

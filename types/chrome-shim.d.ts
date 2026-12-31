@@ -15,6 +15,10 @@ declare namespace chrome {
     const onMessage: { addListener(fn: (message: unknown, sender: MessageSender) => void): void };
   }
 
+  namespace dom {
+    /** The element's shadow root, open or closed. For content scripts; needs no permission. */
+    function openOrClosedShadowRoot(element: HTMLElement): ShadowRoot | null;
+  }
   namespace storage {
     interface StorageArea {
       get(keys: string | string[]): Promise<Record<string, unknown>>;

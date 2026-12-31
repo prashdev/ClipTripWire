@@ -90,6 +90,20 @@ Released in beta 4. A review before the Chrome Web Store found four bugs in beta
 
 **Beta 5, checked by hand** in ordinary Chrome on Windows on 2026-12-31, all passed: ChatGPT, Monaco, the hidden-text samples, the three modes, and pastes still checked after a browser restart.
 
+## Fixed after beta 5
+
+For beta 6. A second review before the Chrome Web Store found these in betas 1 to 5. Each was reproduced first, and the harness or the unit tests now cover it.
+
+| Bug | Fix |
+| --- | --- |
+| A page or frame that wrote itself again with `document.write` was no longer checked, because `document.open` removes every listener on the window. The popup still said pastes were checked | The content script listens again whenever the document's root element is replaced |
+| Hidden text inside `<svg>` or `<math>`, or with a comment in its style, was not found | Both are read like any other element, and comments in styles are dropped first |
+| In a field inside a closed shadow root, and on a page that takes pastes without a text field, the chosen paste and large clean pastes were lost | The focused field is found through `chrome.dom.openOrClosedShadowRoot`, which needs no permission. Where there is no field, the page is offered the paste as an event |
+| **Paste anyway** wrote into read-only fields | Nothing is written into a read-only or disabled field |
+| A copy with very many hidden pieces froze the page, in the check and in the safer version | Both stop when their time is up. The paste is then paused as not fully checked, and the safer version is the visible text |
+
+One gap remains in the first: a script that a page writes into itself runs before ClipTripwire listens again, so a paste listener it adds to the window could see a paste first.
+
 ## Manual Chrome checklist (before merging or publishing)
 
 In current Chrome stable on Windows, with a fresh profile. Record each result in this file.
