@@ -1,6 +1,6 @@
 # ClipTripwire for Chrome (beta)
 
-ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. The warning says what was found, why it matters and what a safer version would change, with secrets masked. You choose: paste the safer version, cancel, or paste anyway. A minor finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why.
+ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. The warning says what was found, why it matters and what a safer version would change, with secrets masked. You choose: paste the safer version, cancel, or paste anyway. A low finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why. You can change that in settings.
 
 This is a beta. It is not in the Chrome Web Store, so you install it by hand from a [GitHub release](https://github.com/prashdev/ClipTripWire/releases), and it does not update itself. It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
 
@@ -19,6 +19,18 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 6. Optional: pin ClipTripwire from the puzzle-piece menu so its button stays in the toolbar.
 
 Nothing is checked yet. On a site where you want pastes checked, click the ClipTripwire button and choose **Check pastes on this site**. Chrome asks for access to that one site. If the page was already open, choose **Reload page** when asked.
+
+## When it pauses
+
+Choose a mode in **Settings**:
+
+| Mode | High | Medium | Low |
+| --- | --- | --- | --- |
+| Strict | Pauses | Pauses | Pauses |
+| Balanced (default) | Pauses | Pauses | Grey dot |
+| Quiet | Pauses | Grey dot | Grey dot |
+
+With a grey dot, the text has already been pasted. In every mode, a paste that could not be fully checked is paused, trusted sites are not checked, and ignored rules stay ignored.
 
 ## False alarms and trusted sites
 

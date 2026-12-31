@@ -82,26 +82,28 @@ body.options .brand{margin-bottom:10px}
 .detail{font-weight:normal;color:var(--muted)}
 .no-access{font-weight:normal;font-size:14px;color:var(--alert)}
 .rows label{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:18px;width:100%;cursor:pointer}
+.rows label:has([type=radio]){flex-direction:row;justify-content:flex-start;align-items:flex-start;gap:14px}
+.rows input[type=radio]{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink);cursor:pointer}
 .rows label .muted{display:block;margin-top:3px;font-size:15px}
 .count{margin-left:8px;font:bold 13px/1 "Courier New",monospace;padding:3px 7px;border-radius:6px;background:var(--soft);white-space:nowrap}
 #status:empty{display:none}
 
 /* a rule pack's checkbox, drawn as the website's switch */
-.rows input{appearance:none;flex:none;position:relative;width:42px;height:24px;margin:0;border-radius:24px;background:var(--off);cursor:pointer}
-.rows input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--card)}
-.rows input:checked{background:var(--ink)}
-.rows input:checked::after{left:21px}
+.rows input[type=checkbox]{appearance:none;flex:none;position:relative;width:42px;height:24px;margin:0;border-radius:24px;background:var(--off);cursor:pointer}
+.rows input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--card)}
+.rows input[type=checkbox]:checked{background:var(--ink)}
+.rows input[type=checkbox]:checked::after{left:21px}
 
 @media (prefers-reduced-motion:no-preference){
   button{transition:background-color .2s,border-color .2s,color .17s}
   button:active{transform:translateY(1px)}
-  .rows input{transition:background-color .2s}
-  .rows input::after{transition:left .2s cubic-bezier(.2,.75,.2,1)}
+  .rows input[type=checkbox]{transition:background-color .2s}
+  .rows input[type=checkbox]::after{transition:left .2s cubic-bezier(.2,.75,.2,1)}
 }
 /* High-contrast mode drops backgrounds, so draw what they showed another way. */
 @media (forced-colors:active){
-  .rows input{appearance:auto;width:20px;height:20px}
-  .rows input::after{display:none}
+  .rows input[type=checkbox]{appearance:auto;width:20px;height:20px}
+  .rows input[type=checkbox]::after{display:none}
   .mark{forced-color-adjust:none;color:CanvasText}
   .logo,.alert-mark,.pill,.sev{border:1px solid CanvasText}
 }

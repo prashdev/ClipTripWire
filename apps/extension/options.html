@@ -17,6 +17,16 @@
     <p id="no-sites" hidden>No sites yet.</p>
   </section>
 
+  <section class="card" aria-labelledby="mode-h">
+    <h2 id="mode-h">When to pause a paste</h2>
+    <p class="muted" id="mode-all">In every mode, ClipTripwire also pauses a paste it could not fully check. Trusted sites and ignored rules keep working as you set them.</p>
+    <ul class="rows" role="radiogroup" aria-labelledby="mode-h" aria-describedby="mode-all">
+      <li role="none"><label><input type="radio" name="mode" id="mode-strict" value="strict"><span><strong>Strict</strong><span class="muted">Pauses for high, medium and low findings, down to a single invisible character. Expect more interruptions, some of them for harmless things.</span></span></label></li>
+      <li role="none"><label><input type="radio" name="mode" id="mode-balanced" value="balanced"><span><strong>Balanced</strong> <span class="count">default</span><span class="muted">Pauses for high and medium findings, such as passwords, keys and risky commands. For a low finding, the paste goes through and a grey dot appears on the toolbar button. Click it to see why.</span></span></label></li>
+      <li role="none"><label><input type="radio" name="mode" id="mode-quiet" value="quiet"><span><strong>Quiet</strong><span class="muted">Pauses only for high findings, such as a private key or a command that downloads and runs a script. Medium and low findings only show the grey dot, after the text has been pasted. That includes login tokens and possible secrets.</span></span></label></li>
+    </ul>
+  </section>
+
   <section class="card" aria-labelledby="trusted-h">
     <h2 id="trusted-h">Trusted sites</h2>
     <p class="muted">Pastes on these sites are not checked. Remove a site to check its pastes again.</p>

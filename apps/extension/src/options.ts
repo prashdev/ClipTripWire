@@ -1,9 +1,11 @@
 // The options page: the sites the user turned on, the sites they trust and the
-// rules they ignore, each with Remove, and the rule packs, each on or off. Stored only in chrome.storage.local.
+// rules they ignore, each with Remove, when to pause a paste, and the rule
+// packs, each on or off. Stored only in chrome.storage.local.
 
 import { rulePacks } from "../../../packages/core/src/index.ts";
 import { withIgnored, withTrust, withoutSite, type Exceptions } from "./exceptions.ts";
-import { EXCEPTIONS_KEY, PACKS_KEY, changeExceptions, enabledPackIds, storedExceptions } from "./settings.ts";
+import { readMode } from "./modes.ts";
+import { EXCEPTIONS_KEY, MODE_KEY, PACKS_KEY, changeExceptions, enabledPackIds, storedExceptions } from "./settings.ts";
 import { titleOf } from "./titles.ts";
 import { SITES_KEY, scriptId, siteName, storedSites } from "./sites.ts";
 
@@ -56,6 +58,23 @@ async function removeSite(pattern: string): Promise<void> {
     ? `Removed ${siteName(pattern)} and its site access. Pages already open keep checking until they reload.`
     : `Removed ${siteName(pattern)}. Pages already open keep checking until they reload.`;
   await drawSites();
+}
+
+const modeInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
+
+async function drawMode(): Promise<void> {
+  const mode = readMode((await chrome.storage.local.get(MODE_KEY))[MODE_KEY]);
+  for (const input of modeInputs) input.checked = input.value === mode;
+}
+
+for (const input of modeInputs) {
+  input.addEventListener("change", () => {
+    if (!input.checked) return;
+    const mode = readMode(input.value);
+    void chrome.storage.local.set({ [MODE_KEY]: mode }).then(() => {
+      status.textContent = `${mode.charAt(0).toUpperCase()}${mode.slice(1)} mode is on. Open pages pick this up straight away.`;
+    });
+  });
 }
 
 function exceptionRow(name: string, detail: string | null, removes: string, change: (e: Exceptions) => Exceptions, said: string): HTMLLIElement {
@@ -128,8 +147,11 @@ async function setPack(id: string, value: boolean): Promise<void> {
 }
 
 void drawSites();
+void drawMode();
 void drawExceptions();
 void drawPacks();
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && EXCEPTIONS_KEY in changes) void drawExceptions();
+  if (area !== "local") return;
+  if (EXCEPTIONS_KEY in changes) void drawExceptions();
+  if (MODE_KEY in changes) void drawMode();
 });

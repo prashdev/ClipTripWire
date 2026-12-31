@@ -18,7 +18,8 @@ import { explain } from "./explain.ts";
 import { titleOf } from "./titles.ts";
 import { showWarning, summary, type Choice, type WarningHandle } from "./warning.ts";
 import { NO_EXCEPTIONS, readExceptions, siteOrigin, withIgnored, withTrust, type Exceptions } from "./exceptions.ts";
-import { EXCEPTIONS_KEY, PACKS_KEY, changeExceptions, enabledPackIds } from "./settings.ts";
+import { DEFAULT_MODE, pausesIn, readMode, type Mode } from "./modes.ts";
+import { EXCEPTIONS_KEY, MODE_KEY, PACKS_KEY, changeExceptions, enabledPackIds } from "./settings.ts";
 
 /** Replaced with true by the test build only, to expose timings to the harness. */
 const TEST_HOOKS = false;
@@ -52,7 +53,7 @@ export interface PausedView {
 }
 
 export interface PageState {
-  /** Low findings in the last paste, which went through. */
+  /** Findings in the last paste, which went through because the mode does not pause for them. */
   noticed: FindingView[];
   /** True when this script started before any page script, at document_start. */
   full: boolean;
@@ -96,8 +97,9 @@ const heeded = (findings: readonly Finding[]) => findings.filter((f) => !ignored
 let pending: Pending | null = null;
 let noticed: FindingView[] = [];
 
-/** How findings interrupt (architecture section 5.2): medium and high pause the paste, low shows a badge, info shows nothing. */
-const pauses = (f: Finding) => f.severity === "high" || f.severity === "medium";
+/** How findings interrupt (architecture section 5.2): the mode says which pause the paste, others show a badge, info shows nothing. */
+let mode: Mode = DEFAULT_MODE;
+const pauses = (f: Finding) => pausesIn(mode, f.severity);
 const shown = (f: Finding) => f.severity !== "info";
 const view = (f: Finding): FindingView => ({ title: f.title, severity: f.severity, ruleId: f.ruleId });
 const FULL = document.readyState === "loading" && document.scripts.length === 0;
@@ -390,13 +392,15 @@ if (!g.__cliptripwire) {
   window.addEventListener("pagehide", () => {
     if (pending?.hidden || noticed.length > 0) signal("cleared");
   });
-  void chrome.storage.local.get([PACKS_KEY, EXCEPTIONS_KEY]).then((stored) => {
+  void chrome.storage.local.get([PACKS_KEY, MODE_KEY, EXCEPTIONS_KEY]).then((stored) => {
     applySettings(stored[PACKS_KEY]);
+    mode = readMode(stored[MODE_KEY]);
     exceptions = readExceptions(stored[EXCEPTIONS_KEY]);
   }, () => undefined);
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (PACKS_KEY in changes) applySettings(changes[PACKS_KEY]?.newValue);
+    if (MODE_KEY in changes) mode = readMode(changes[MODE_KEY]?.newValue);
     if (EXCEPTIONS_KEY in changes) exceptions = readExceptions(changes[EXCEPTIONS_KEY]?.newValue);
   });
 }

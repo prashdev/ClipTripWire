@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     const height = Number(await run(popup, `Math.ceil(document.querySelector("main").getBoundingClientRect().height)`));
     save("review-popup.png", await shot(popup, { x: 0, y: 0, width: 352, height, scale: 1 }));
     await go(settings, `chrome-extension://${id}/options.html`);
-    await browser.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 1180, deviceScaleFactor: 1, mobile: false }, settings);
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 1840, deviceScaleFactor: 1, mobile: false }, settings);
     save("review-settings.png", await shot(settings));
     await run(settings, `chrome.storage.local.remove("exceptions")`);
   }

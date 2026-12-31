@@ -34,10 +34,11 @@ Not built, as asked: telemetry, accounts, rule downloads, allowlists, store asse
 
 ## What is stored
 
-`chrome.storage.local` only, as three keys:
+`chrome.storage.local` only, as four keys:
 
 - `sites`: the host patterns turned on, for example `["https://example.com/*"]`.
 - `packs`: which rule packs are off, for example `{ "commands": false }`.
+- `mode` (added after beta 4): `"strict"`, `"balanced"` or `"quiet"`. Missing means balanced.
 - `exceptions` (added after beta 4): sites the user trusts and rules they ignore on a site, by exact origin ([architecture](architecture.md) 7.4, D19).
 
 No clip content, no findings, no history, nothing synced. The browser harness read the storage after a flagged paste: it held only `{"sites":["http://granted.test/*"]}`.

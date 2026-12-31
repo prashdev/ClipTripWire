@@ -12,8 +12,9 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { runInNewContext } from "node:vm";
-import { HTML_RULE_ID, rulePacks, scan } from "../../../packages/core/src/index.ts";
+import { DEFAULT_LIMITS, HTML_RULE_ID, rulePacks, scan } from "../../../packages/core/src/index.ts";
 import { WHY } from "../src/explain.ts";
+import { readMode } from "../src/modes.ts";
 import { NO_EXCEPTIONS, readExceptions, siteOrigin, withIgnored, withTrust, withoutSite } from "../src/exceptions.ts";
 import { secretFixtures } from "../../../packages/core/fixtures/secrets.fixtures.ts";
 import { commandFixtures } from "../../../packages/core/fixtures/commands.fixtures.ts";
@@ -424,6 +425,113 @@ async function press(s: Sandbox, label: string, wait = 600): Promise<void> {
   button.handlers.click({ isTrusted: true, timeStamp: s["__now"] });
   await settled();
 }
+
+describe("warning modes", () => {
+  const MODES = ["strict", "balanced", "quiet"] as const;
+  const CLIPS = {
+    info: 'Injected text often says "ignore previous instructions".',
+    low: "const api\u200BKey = 1;",
+    medium: "key AKIAIOSFODNN7EXAMPLE",
+    high: COMMAND_LINE,
+  } as const;
+  const RULES = { low: "hidden-text.invisible-character", medium: "secret.aws-access-key-id", high: "command.download-and-run" } as const;
+  const EXPECTED: Record<string, Record<keyof typeof CLIPS, "nothing" | "dot" | "pause">> = {
+    strict: { info: "nothing", low: "pause", medium: "pause", high: "pause" },
+    balanced: { info: "nothing", low: "dot", medium: "pause", high: "pause" },
+    quiet: { info: "nothing", low: "dot", medium: "dot", high: "pause" },
+  };
+  async function page(store: Record<string, unknown>): Promise<Sandbox> {
+    const s = freshSandbox(`window.origin = ${JSON.stringify(HERE)}; __store = ${JSON.stringify(store)};\n`);
+    await settled();
+    return s;
+  }
+  function outcome(s: Sandbox, text: string, html = ""): "nothing" | "dot" | "pause" {
+    const before = list(s, "__messages").length;
+    const stopped = paste(s, text, html).calls.includes("preventDefault");
+    if (stopped) {
+      assert.ok(api(s).state().paused);
+      api(s).choose("cancel");
+      return "pause";
+    }
+    return list(s, "__messages").slice(before).some((m) => (m as { kind: string }).kind === "noticed") ? "dot" : "nothing";
+  }
+
+  it("the clips have the severities they stand for", () => {
+    for (const [severity, text] of Object.entries(CLIPS)) assert.deepEqual(scan({ text }, STEADY).findings.map((f) => f.severity), [severity]);
+  });
+
+  for (const mode of MODES) {
+    it(`${mode}: pauses, shows a dot or says nothing, for each severity`, async () => {
+      for (const severity of ["info", "low", "medium", "high"] as const) assert.equal(outcome(await page({ mode }), CLIPS[severity]), EXPECTED[mode]?.[severity], severity);
+    });
+
+    it(`${mode}: a paste that could not be fully checked is paused`, async () => {
+      assert.equal(outcome(await page({ mode }), "x ".repeat(160_000)), "pause", "too long to check in full");
+      assert.equal(outcome(await page({ mode }), "x".repeat(DEFAULT_LIMITS.hardLimitChars + 1)), "pause", "too long to check at all");
+      assert.equal(outcome(await page({ mode }), "Hello.", `<p>Hello.</p>${" ".repeat(DEFAULT_LIMITS.htmlHardLimitChars)}`), "pause", "formatted version too large");
+      const slow = await page({ mode });
+      let now = 0;
+      slow["__date"].now = () => (now += 1000);
+      assert.equal(outcome(slow, "Hello."), "pause", "out of time");
+      const crash = await page({ mode });
+      crash["__date"].now = () => { throw new Error("fault"); };
+      assert.equal(outcome(crash, "Hello."), "pause", "a check that crashed");
+    });
+
+    it(`${mode}: a trusted site is never checked, and an ignored rule neither pauses nor shows a dot`, async () => {
+      for (const severity of ["low", "medium", "high"] as const) {
+        assert.equal(outcome(await page({ mode, exceptions: { trusted: [HERE], ignored: {} } }), CLIPS[severity]), "nothing", `trusted, ${severity}`);
+        assert.equal(outcome(await page({ mode, exceptions: { trusted: [], ignored: { [HERE]: [RULES[severity]] } } }), CLIPS[severity]), "nothing", `ignored, ${severity}`);
+        for (const other of ["low", "medium", "high"] as const) {
+          if (other !== severity) assert.equal(outcome(await page({ mode, exceptions: { trusted: [], ignored: { [HERE]: [RULES[severity]] } } }), CLIPS[other]), EXPECTED[mode]?.[other], `ignoring ${severity} leaves ${other}`);
+        }
+      }
+    });
+
+    it(`${mode}: an ignored rule does not hide a paste that could not be fully checked`, async () => {
+      assert.equal(outcome(await page({ mode, exceptions: { trusted: [], ignored: { [HERE]: Object.values(RULES) } } }), `${COMMAND_LINE}\n${"x ".repeat(160_000)}`), "pause");
+    });
+  }
+
+  it("a paused paste lists every finding, whatever the mode would do with each alone", async () => {
+    for (const mode of MODES) {
+      const s = await page({ mode });
+      paste(s, Object.values(CLIPS).join("\n"));
+      assert.deepEqual(Array.from(api(s).state().paused.findings as { severity: string }[], (f) => f.severity).sort(), ["high", "low", "medium"], mode);
+    }
+  });
+
+  it("settings from before modes, or a mode that is not one of the three, mean balanced", async () => {
+    const earlier: Record<string, unknown>[] = [
+      {},
+      { sites: [`${HERE}/*`], packs: { "hidden-text": true } }, // beta 4
+      { sites: [`${HERE}/*`], exceptions: { trusted: ["https://other.example.com"], ignored: {} } },
+      { mode: "loud" }, { mode: null }, { mode: ["quiet"] }, { mode: { quiet: true } }, { mode: "Quiet" }, { mode: "constructor" },
+    ];
+    for (const store of earlier) {
+      for (const severity of ["info", "low", "medium", "high"] as const) assert.equal(outcome(await page(store), CLIPS[severity]), EXPECTED["balanced"]?.[severity], `${JSON.stringify(store)} ${severity}`);
+      assert.equal(readMode(store["mode"]), "balanced");
+    }
+  });
+
+  it("keeps earlier settings working beside a mode", async () => {
+    const s = await page({ mode: "strict", packs: { commands: false } });
+    assert.equal(outcome(s, CLIPS.high), "nothing", "a pack that is off stays off");
+    assert.equal(outcome(s, CLIPS.low), "pause");
+  });
+
+  it("an open page follows a change at once, only from local storage, and writes nothing itself", async () => {
+    const s = await page({});
+    s["__onChanged"]({ mode: { newValue: "quiet" } }, "sync");
+    assert.equal(outcome(s, CLIPS.medium), "pause");
+    s["__onChanged"]({ mode: { newValue: "quiet" } }, "local");
+    assert.equal(outcome(s, CLIPS.medium), "dot");
+    assert.deepEqual(Array.from(api(s).state().noticed as { severity: string }[], (n) => n.severity), ["medium"], "the popup can say why");
+    s["__onChanged"]({ mode: { oldValue: "quiet" } }, "local");
+    assert.equal(outcome(s, CLIPS.medium), "pause", "removed: back to balanced");
+    assert.deepEqual(list(s, "__storageWrites"), []);
+  });
+});
 
 describe("exceptions: only for one exact origin", () => {
   const elsewhere = ["http://chat.example.com", "https://chat.example.com:8443", "https://example.com", "https://www.chat.example.com", "https://chat.example.com.example.net", "null"];
