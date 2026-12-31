@@ -66,7 +66,7 @@ export interface PageState {
 interface Pending {
   target: PasteTarget;
   text: string;
-  /** The original HTML, kept only when hidden text was found in it, so that Paste anyway pastes the original. */
+  /** The formatted version, if there was one, so that Paste anyway can offer the page the original. */
   html: string | null;
   safer: { text: string; label: string } | null;
   findings: readonly Finding[];
@@ -214,7 +214,7 @@ function pause(target: PasteTarget, text: string, html: string, result: ScanResu
   hold({
     target,
     text,
-    html: hiddenIn,
+    html: html || null,
     safer: saferVersion(text, result.findings, options, hiddenIn),
     findings: [...htmlResult.findings, ...result.findings].filter(shown),
   }, note(result, htmlResult));
@@ -247,6 +247,7 @@ function openWarning(p: Pending, said: string | null): WarningHandle {
     cards: explain(p.findings, { text: p.text, html: p.html, intoPlainField: p.target.kind === "field", safer: p.safer?.text ?? null }),
     note: said,
     safer: p.safer?.label ?? null,
+    formatted: p.html !== null && p.target.kind === "editable",
     site: ORIGIN === null ? null : {
       origin: ORIGIN,
       ignore: (ruleId, on) => save((e) => withIgnored(e, ORIGIN, ruleId, on)),

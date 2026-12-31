@@ -21,7 +21,7 @@ export interface Excerpt {
 /** The paste being explained. Held only for the call. */
 export interface Paste {
   text: string;
-  /** The formatted version, when hidden text was found in it. */
+  /** The formatted version, if there was one. */
   html: string | null;
   intoPlainField: boolean;
   /** The text Paste safer version would paste, or null when there is none. */
