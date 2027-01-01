@@ -1,99 +1,68 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo.svg" alt="ClipTripwire" width="380">
+    <img src="docs/assets/logo.svg" alt="ClipTripwire" width="340">
   </picture>
 </p>
 
-# ClipTripwire
+<h1 align="center">Check it before you paste it.</h1>
 
-**A local tripwire for your clipboard.**
+<p align="center">
+  ClipTripwire is a Chrome extension that pauses a paste when it spots secrets, risky commands or hidden text. Free and open source.
+</p>
 
-Check it before you paste it.
+<p align="center">
+  <a href="https://cliptripwire.pages.dev/"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://cliptripwire.pages.dev/play/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
+  <a href="apps/extension/README.md"><b>Install guide</b></a> &nbsp;·&nbsp;
+  <a href="PRIVACY.md"><b>Privacy</b></a>
+</p>
 
-Website: <https://cliptripwire.pages.dev/>
+<!-- The demo video. GitHub shows a player for this link when it is alone on its line. -->
 
-> **Status: pre-alpha.** The secrets, dangerous-command and hidden-text detectors exist in [`packages/core`](packages/core), tested against synthetic fixtures only. The [web playground](https://cliptripwire.pages.dev/play/) runs all 34 rules in your browser tab. A Chrome extension that checks what you paste into sites you turn it on for is in [`apps/extension`](apps/extension), version 0.1.0 beta 7. It is not in the Chrome Web Store yet: download [the beta](https://github.com/prashdev/ClipTripWire/releases/tag/v0.1.0-beta.7) and load it unpacked, as [its README](apps/extension/README.md) explains. The Windows tray app is planned: see the [roadmap](docs/roadmap.md).
+https://github.com/user-attachments/assets/0f2f02b7-cd5b-4168-af21-15f3e81b6d90
 
----
+## What it catches
 
-## The problem
+| | For example |
+| --- | --- |
+| **Secrets** | An API key or password in the log you are about to share |
+| **Risky commands** | A "quick fix" that downloads a stranger's script and runs it |
+| **Hidden text** | Instructions for your AI assistant, tucked into a harmless sentence |
 
-Copy and paste is the most trusted path between two apps, and nothing checks what goes down it. That makes several everyday mistakes and attacks easy:
+## How it works
 
-- An API key, session token or private key copied out of a terminal ends up pasted into a chat, a ticket or a public issue.
-- A web page tells you to "verify you are human" by pressing Win+R and pasting a command it has already put on your clipboard.
-- A copied cryptocurrency address is quietly swapped for a different one between copy and paste.
-- A snippet from a forum or a pull request carries invisible characters: zero-width spaces, or bidirectional overrides that make code read differently from how it runs.
-- A link that looks like your bank's domain is a lookalike built from characters in another script.
+1. **Paste** as usual, on any site you have turned it on for.
+2. **It checks** the text on your device, before the page gets it. Clean pastes go straight through.
+3. **You decide.** Paste a safer version, cancel, or paste anyway.
 
-Clipboard managers make some of this worse: they keep a searchable history, so a password copied once sits in plain view for weeks.
+<p align="center">
+  <img src="docs/store/images/3-hidden-text.png" width="720" alt="A ClipTripwire warning over a chat page. It shows what you saw, what would be pasted with a hidden instruction highlighted, and three buttons: Paste safer version, Cancel and Paste anyway.">
+</p>
 
-## What ClipTripwire does
+## Private by design
 
-ClipTripwire sits between copy and paste and checks the content **on your device**. When something looks risky it tells you what it found and why, and you decide what happens next. It does not block silently and it does not phone home.
+- **Nothing you paste leaves your device** through ClipTripwire.
+- **No account,** no tracking and no adverts.
+- **Nothing you paste is stored.**
+- **Every line is open** for you to read.
 
-Live checks run in the [web playground](https://cliptripwire.pages.dev/play/) today: 34 rules in three packs. The rest are planned.
+[PRIVACY.md](PRIVACY.md) says exactly what it reads and what it keeps.
 
-| Check | Status | Example of what it catches |
-| --- | --- | --- |
-| Secrets | Live, 19 rules | Cloud provider keys, personal access tokens, private key blocks, connection strings with passwords |
-| Pasted commands | Live, 10 rules | Shell or PowerShell one-liners that download and run code, encoded commands, commands that disable security tools, deletes aimed at the whole system |
-| Hidden characters | Live, 5 rules | Text in invisible Unicode tag characters, zero-width characters, bidirectional controls that reorder a line, phrases aimed at AI assistants |
-| Personal data | Planned | Patterns such as card numbers (with a Luhn check) and national identifiers, where they can be detected reliably |
-| Lookalike links | Planned | Punycode and mixed-script domains, links whose visible text and target disagree, homoglyphs in identifiers |
-| Address swaps | Planned | A wallet address or IBAN that changed between the moment you copied it and the moment you paste it |
+## Good to know
 
-### The Chrome extension
+- **It is a beta,** for Chrome. It is not in the Chrome Web Store yet, so the [install guide](apps/extension/README.md) shows how to add it by hand.
+- **A clean result is not a promise.** It means no rule matched, not that a paste is safe.
+- **It does not look for** card numbers or other personal details, lookalike links or swapped wallet addresses.
 
-[<img src="docs/store/images/3-hidden-text.png" alt="A ClipTripwire warning for hidden text, showing what you saw, what would be pasted and what the safer version keeps" width="640">](apps/extension/README.md)
+## Help out
 
-On the sites you turn it on for, the [extension](apps/extension/README.md) pauses a risky paste before the page receives it:
+- **Like it?** A star helps other people find it.
+- **Something wrong?** [Open an issue](https://github.com/prashdev/ClipTripWire/issues). Please use made-up examples, never a real secret.
+- **Found a security problem?** Report it privately, as [SECURITY.md](SECURITY.md) explains.
 
-- **It explains the finding:** what was found, why it matters, a short excerpt with secrets masked, and what the safer version would change.
-- **It compares hidden text** with what you saw. If the two cannot be compared reliably, it says so.
-- **You choose:** paste the safer version, cancel, or paste anyway.
-- **You set how often it interrupts:** Strict, Balanced or Quiet mode, ignoring one rule on one site, or trusting a site. Each can be undone.
-
-It does not check for personal data, lookalike links or swapped addresses. A link whose text names another site is shown with its real address, but only inside a hidden-text warning.
-
-Every check says which rule fired and shows the part of the clip that triggered it, so you can judge it yourself. Secrets are masked to the rule's name and their length. "No rule matched" is not the same as safe.
-
-## Principles
-
-These are rules, not aspirations. A change that breaks one will not be merged.
-
-1. **Clipboard content never leaves the device.** No check sends clip content anywhere: not to an API, not to a model, not to a "reputation" service.
-2. **No account.** You will never need to sign up to use any part of ClipTripwire.
-3. **No content telemetry.** We do not collect clip content, fragments of it, hashes of it or anything derived from it.
-4. **No server storing clips.** There is no backend that holds clipboard data, now or later.
-5. **Sensitive clips stay out of history by default.** If a clip trips a sensitive-content check, it is not written to any history ClipTripwire keeps unless you choose to keep it.
-6. **Test data is synthetic.** Every secret, address and personal detail in this repository is made up. See [AGENTS.md](AGENTS.md#test-fixtures).
-
-Full details are in [PRIVACY.md](PRIVACY.md).
-
-## What it will not do
-
-- It will not protect you from malware already running with your user's permissions. Anything that can run as you can read your clipboard too.
-- It will not guarantee that a clip is safe. A clean result means no rule matched, nothing more.
-- It will not replace a password manager, a secrets scanner in CI, or your own judgement.
-
-## Roadmap
-
-In short: validate the idea, ship **ClipTripwire Lite** (a web playground and a Chrome extension), then a **Windows tray app**, then **send-to-device**, then the **Secure Agent Clipboard** and the **Copy-to-Action Router**. Each stage has exit criteria before the next one starts. The full plan is in [docs/roadmap.md](docs/roadmap.md).
-
-## Contributing
-
-The most useful contributions right now are:
-
-- **Detection ideas**, with a synthetic example and a note on likely false positives.
-- **Real-world reports** of clipboard-based attacks, described in your own words with any secrets removed.
-- **Challenges** to anything in these documents that looks wrong or over-promised.
-
-Open an issue to discuss. Please never paste a real secret, real personal data or a live malicious command into an issue, even a revoked or defanged one; describe it or build a synthetic equivalent instead.
-
-Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+More detail: [how it is built](docs/architecture.md) · [what it defends against](docs/threat-model.md) · [roadmap](docs/roadmap.md)
 
 ## Licence
 
-Apache License 2.0. See [LICENSE](LICENSE).
+[Apache 2.0](LICENSE)

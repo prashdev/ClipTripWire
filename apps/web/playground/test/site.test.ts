@@ -168,14 +168,21 @@ describe("live and planned claims", () => {
     }
   });
 
-  it("the README table marks secrets, commands and hidden characters live, and the rest planned", () => {
-    const row = (check: string) => new RegExp(`^\\| ${check} \\| (Live|Planned)`, "m").exec(README)?.[1];
-    assert.equal(row("Secrets"), "Live");
-    assert.equal(row("Pasted commands"), "Live");
-    assert.equal(row("Hidden characters"), "Live");
-    assert.equal(row("Personal data"), "Planned");
-    assert.equal(row("Lookalike links"), "Planned");
-    assert.equal(row("Address swaps"), "Planned");
+  it("the README names what is checked, and what is not", () => {
+    for (const check of ["Secrets", "Risky commands", "Hidden text"]) assert.match(README, new RegExp(`^\\| \\*\\*${check}\\*\\* \\|`, "m"));
+    assert.match(README, /no rule matched, not that a paste is safe/);
+    assert.match(README, /does not look for\*\* card numbers or other personal details, lookalike links or swapped wallet addresses/);
+  });
+
+  it("the README links to no downloads and holds no commands to run", () => {
+    assert.doesNotMatch(README, /\.(?:zip|exe|msi|crx|dmg|sh|ps1|bat)\b|\/releases\b/i);
+    assert.doesNotMatch(README, /```/);
+  });
+
+  it("every file the README points at exists", () => {
+    const local = [...README.matchAll(/(?:\]\(|href="|src="|srcset=")([^)"]+)/g)].map((m) => m[1] ?? "").filter((u) => !/^https?:/.test(u));
+    assert.ok(local.length >= 8);
+    for (const path of local) assert.ok(existsSync(join(ROOT, path)), path);
   });
 
   it("the playground counts the rules the engine has", () => {
