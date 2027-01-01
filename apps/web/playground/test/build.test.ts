@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPlayground } from "../../../../tools/build/playground.ts";
-import { REQUIRED_CSP, checkCsp, checkHtml, checkSource } from "../../../../tools/checks/playground.ts";
+import { REQUIRED_CSP, checkCsp, checkHtml, checkSource, STORE_URL } from "../../../../tools/checks/playground.ts";
 import { ROOT } from "./helpers.ts";
 
 const OUT = join(ROOT, "dist", "test-play");
@@ -126,6 +126,15 @@ describe("HTML check", () => {
   for (const [name, fragment] of bad) {
     it(`rejects: ${name}`, () => assert.notDeepEqual(checkHtml(`<html><body>${fragment}</body></html>`), []));
   }
+
+  it("allows a link to ClipTripwire's own store page, and to no other store page or resource", () => {
+    const link = (url: string) => checkHtml(`<html><body><a href="${url}">Add to Chrome</a></body></html>`);
+    assert.deepEqual(link(STORE_URL), []);
+    for (const url of [`${STORE_URL}x`, `${STORE_URL}?q=1`, "https://chromewebstore.google.com/", "https://chromewebstore.google.com/detail/other"]) {
+      assert.notDeepEqual(link(url), [], url);
+    }
+    assert.notDeepEqual(checkHtml(`<html><body><img src="${STORE_URL}"></body></html>`), []);
+  });
 
   it("allows plain links to the project on GitHub and back to the landing page", () => {
     assert.deepEqual(

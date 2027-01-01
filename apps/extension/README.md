@@ -2,9 +2,20 @@
 
 ClipTripwire checks what you paste into the sites you turn it on for, on your device, and pauses a paste when it spots a secret, a risky command or hidden text. The warning says what was found, why it matters and what a safer version would change, with secrets masked. You choose: paste the safer version, cancel, or paste anyway. A low finding does not pause the paste: a grey dot appears on the toolbar button, and the popup says why. You can change that in settings.
 
-This is a beta. It is not in the Chrome Web Store, so you install it by hand from a [GitHub release](https://github.com/prashdev/ClipTripWire/releases), and it does not update itself. It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
+This is a beta, free from the [Chrome Web Store](https://chromewebstore.google.com/detail/iloflgelfkjibpeoljnnhdhknlbilkgk). It is built for Google Chrome, where it was checked by hand; it should also work in other Chromium browsers such as Microsoft Edge.
 
 ## Install
+
+1. Open [ClipTripwire in the Chrome Web Store](https://chromewebstore.google.com/detail/iloflgelfkjibpeoljnnhdhknlbilkgk) and click **Add to Chrome**.
+2. Optional: pin ClipTripwire from the puzzle-piece menu so its button stays in the toolbar.
+
+Nothing is checked yet. On a site where you want pastes checked, click the ClipTripwire button and choose **Check pastes on this site**. Chrome asks for access to that one site. If the page was already open, choose **Reload page** when asked.
+
+Did you install an earlier beta by hand? Chrome treats the store version as a separate extension, so your sites and settings do not carry over. Install the store version, turn on your sites again, then remove the hand-installed copy so that pastes are not checked twice.
+
+### Install by hand instead
+
+You can still install from a GitHub release, for example to check the file first. This copy does not update itself.
 
 1. From the [latest release](https://github.com/prashdev/ClipTripWire/releases), download `cliptripwire-extension-0.1.0-beta.7.zip` and `cliptripwire-extension-0.1.0-beta.7.zip.sha256`.
 2. Check the download is intact (optional, recommended). In the folder you downloaded to:
@@ -16,9 +27,8 @@ This is a beta. It is not in the Chrome Web Store, so you install it by hand fro
 3. Unzip it into a folder you will keep, for example `Documents\ClipTripwire`. Chrome runs the extension from this folder, so do not delete or move it later.
 4. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
 5. Click **Load unpacked** and choose the folder that holds `manifest.json`.
-6. Optional: pin ClipTripwire from the puzzle-piece menu so its button stays in the toolbar.
 
-Nothing is checked yet. On a site where you want pastes checked, click the ClipTripwire button and choose **Check pastes on this site**. Chrome asks for access to that one site. If the page was already open, choose **Reload page** when asked.
+Then pin it and turn it on for your sites, as above.
 
 ## When it pauses
 
@@ -43,7 +53,7 @@ Both are for one exact address. `http` and `https`, other ports and other subdom
 
 ## Update
 
-The beta does not update itself. When a new release comes out:
+Chrome updates the store version for you. If you installed it by hand, do this when a new release comes out:
 
 1. Download and check the new zip as above.
 2. Delete the old files from your ClipTripwire folder, then unzip the new ones into the **same folder**.
@@ -57,7 +67,7 @@ Keeping the same folder keeps your sites and settings. Chrome identifies a hand-
 ## Uninstall
 
 1. In `chrome://extensions`, click **Remove** on the ClipTripwire card.
-2. Delete the ClipTripwire folder.
+2. If you installed it by hand, delete the ClipTripwire folder.
 
 Removing it also removes everything it stored (your list of sites and rule-pack settings) and the site access you gave it. It never stored anything you pasted.
 

@@ -1,6 +1,6 @@
 # Extension MVP hardening (Step 9)
 
-Status: built on the `step9/extension-mvp` branch, from `spike/extension-paste`. Automated tests ran in headless Microsoft Edge 159. **The manual Chrome check below passed** (run by the maintainer on 2026-12-20, including Monaco and ChatGPT). Not published in the Chrome Web Store.
+Status: built on the `step9/extension-mvp` branch, from `spike/extension-paste`. Automated tests ran in headless Microsoft Edge 159. **The manual Chrome check below passed** (run by the maintainer on 2026-12-20, including Monaco and ChatGPT). Beta 7 is published in the [Chrome Web Store](https://chromewebstore.google.com/detail/iloflgelfkjibpeoljnnhdhknlbilkgk).
 
 This step turns the [permission spike](extension-spike.md) into a minimum usable extension without changing its permission model.
 
