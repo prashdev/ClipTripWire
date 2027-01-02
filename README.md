@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/0f2f02b7-cd5b-4168-af21-15f3e81b6d90
 
 ## Good to know
 
-- **It is a beta,** for Chrome. It is not in the Chrome Web Store yet, so the [install guide](apps/extension/README.md) shows how to add it by hand.
+- **It is a beta,** for Chrome. Install it from the Chrome Web Store: the [install guide](apps/extension/README.md) has the link and shows how to turn it on.
 - **A clean result is not a promise.** It means no rule matched, not that a paste is safe.
 - **It does not look for** card numbers or other personal details, lookalike links or swapped wallet addresses.
 

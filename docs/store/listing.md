@@ -1,6 +1,6 @@
-# Chrome Web Store listing (draft)
+# Chrome Web Store listing
 
-The text to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Nothing here has been submitted. Store descriptions are plain text, so no Markdown inside the blocks.
+The text to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Submitted with beta 7 on 2027-01-01. The item is at https://chromewebstore.google.com/detail/iloflgelfkjibpeoljnnhdhknlbilkgk. Store descriptions are plain text, so no Markdown inside the blocks.
 
 If the extension changes what it reads, stores or sends, change this file, the [privacy page](../../ClipTripWire/privacy/index.html) and [PRIVACY.md](../../PRIVACY.md) together. The store can remove an extension whose listing, privacy fields and behaviour disagree.
 
@@ -94,10 +94,10 @@ When the user opens the popup, shows the name of the current site so they can tu
 **Why it needs `scripting`:**
 
 ```
-Registers the bundled content script that checks pastes, only on sites the user has turned on, and starts it in the current tab when the user asks. The popup also uses it to show whether a paste is paused and to pass on the user's choice. All scripts are in the package.
+Registers the bundled content script that checks pastes, only on sites the user has turned on, and starts it in the current tab when the user asks. The popup also uses it to show whether a paste is paused and to pass on the user's choice. All scripts are in the package. Site access is optional and none is granted at install: when the user clicks "Check pastes on this site", the extension asks Chrome for that one site only.
 ```
 
-**Why it needs host permissions:**
+**Why it needs host permissions** (the form for beta 7 showed no box for this, so the `scripting` answer covers it in short):
 
 ```
 Host access is optional and nothing is granted at install. When the user clicks "Check pastes on this site", the extension asks Chrome for that one site. It needs the access to see a paste before the page does and to show the warning there. The optional pattern covers all http and https sites only because users can choose any site; the extension never asks for all of them at once.
@@ -121,7 +121,7 @@ All three certifications are true of the extension: data is not sold or passed t
 ## Distribution
 
 - **Payments:** free, with no in-app purchases.
-- **Visibility:** Private, trusted testers, for the first submission. Public after they have tried it.
+- **Visibility:** public.
 - **Regions:** all.
 
 ## Notes for the reviewer
@@ -136,4 +136,3 @@ To test: open any https page with a text box, click the ClipTripwire toolbar but
 - [ ] Check the privacy page is live at the address above.
 - [ ] Create the developer account, pay the fee, verify the contact email and turn on 2-step verification. Only the account holder can do this, and the account's email cannot be changed later.
 - [ ] Fill in the trader declaration, which depends on the account holder's own situation.
-- [ ] After publishing: replace the "not in the Chrome Web Store" text on the website and in the READMEs, SECURITY.md and PRIVACY.md.

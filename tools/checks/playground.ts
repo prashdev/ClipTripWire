@@ -87,6 +87,9 @@ export function checkCsp(html: string): string[] {
 
 const ALLOWED_ABSOLUTE_URL = /^https:\/\/(?:github\.com\/prashdev\/ClipTripWire(?:[/#][^"\s]*)?|cliptripwire\.pages\.dev\/(?:privacy\/|play\/)?)$/;
 
+/** ClipTripwire's own page in the Chrome Web Store: the only store address a link may point to. */
+export const STORE_URL = "https://chromewebstore.google.com/detail/iloflgelfkjibpeoljnnhdhknlbilkgk";
+
 /** Inline code, external resources and other things the playground page must not have. */
 export function checkHtml(html: string): string[] {
   const issues: string[] = [];
@@ -109,7 +112,7 @@ export function checkHtml(html: string): string[] {
   }
   for (const m of html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)) {
     const url = m[1] ?? "";
-    if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !ALLOWED_ABSOLUTE_URL.test(url)) issues.push(`link to ${url}`);
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !ALLOWED_ABSOLUTE_URL.test(url) && url !== STORE_URL) issues.push(`link to ${url}`);
   }
   return issues;
 }

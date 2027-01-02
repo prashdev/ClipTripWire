@@ -22,7 +22,7 @@ ClipTripwire does not check for updates by itself, so it cannot tell you when a 
 Each part updates like this:
 
 - **Web playground:** each visit loads the current version.
-- **Chrome extension (beta):** it is installed by hand and does not update itself. Watch releases as above, then follow the update steps in [apps/extension/README.md](apps/extension/README.md). Once it is in the Chrome Web Store, the store will update it automatically.
+- **Chrome extension (beta):** Chrome updates the Chrome Web Store version automatically, once Google has reviewed the new version. A copy installed by hand from a GitHub release does not update itself: watch releases as above, then follow the update steps in [apps/extension/README.md](apps/extension/README.md).
 - **Windows tray app:** you download the new version yourself. The app's About panel will show its version and build date, and it will remind you when it is more than three months old.
 
 ## Reporting a vulnerability

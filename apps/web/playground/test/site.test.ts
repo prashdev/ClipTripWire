@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyRemedy, rulePacks, scan } from "../../../../packages/core/src/index.ts";
 import { ROOT, readText } from "./helpers.ts";
-import { checkCsp, checkHtml, checkSource } from "../../../../tools/checks/playground.ts";
+import { checkCsp, checkHtml, checkSource, STORE_URL } from "../../../../tools/checks/playground.ts";
 import { releaseName } from "../../../../tools/build/package-extension.ts";
 
 const PAGES = {
@@ -22,6 +22,8 @@ const SITE = "https://cliptripwire.pages.dev/";
 const count = (pack: string) => rulePacks.find((p) => p.id === pack)?.ruleIds.length ?? 0;
 const LIVE = { secrets: count("secrets"), commands: count("commands"), hidden: count("hidden-text") };
 const TOTAL = LIVE.secrets + LIVE.commands + LIVE.hidden;
+
+const STORE = STORE_URL;
 
 const FOOTER_LINKS = [
   "https://github.com/prashdev/ClipTripWire",
@@ -81,25 +83,26 @@ describe("live and planned claims", () => {
     assert.doesNotMatch(lede, /personal|lookalike|link/i);
     assert.doesNotMatch(PAGES.landing, /stops you|guarantee|100%|bank-grade|military/i);
     assert.match(PAGES.landing, />Try the playground<\/a>/);
-    assert.match(PAGES.landing, />Get the extension beta<\/a>/);
+    assert.match(PAGES.landing, />Add to Chrome<\/a>/);
   });
 
-  it("the extension is presented as a beta that is not in the Chrome Web Store, with a way to install it", () => {
+  it("the extension is presented as a beta from the Chrome Web Store, with a guide to using it", () => {
     const section = /<section[^>]*id="extension"[\s\S]*?<\/section>/.exec(PAGES.landing)?.[0] ?? "";
     const { version } = JSON.parse(readText("apps/extension/manifest.json")) as { version: string };
     assert.ok(section.includes(`Version ${releaseName(version).replace("-beta.", " beta ")}`), "names the manifest's version");
-    assert.match(section, /not the Chrome Web Store/);
-    assert.match(section, /href="https:\/\/github\.com\/prashdev\/ClipTripWire\/blob\/main\/apps\/extension\/README\.md">How to install it<\/a>/);
-    assert.match(readText("apps/extension/README.md"), /Load unpacked/);
+    assert.match(section, /from the Chrome Web Store/);
+    assert.match(section, /href="https:\/\/github\.com\/prashdev\/ClipTripWire\/blob\/main\/apps\/extension\/README\.md">How to use it<\/a>/);
+    const guide = readText("apps/extension/README.md");
+    assert.ok(guide.includes(STORE), "the guide links to the store");
+    assert.match(guide, /Load unpacked/);
   });
 
-  it("every Get the beta link points at the release for the manifest's version", () => {
+  it("every Add to Chrome link points at the store, and the manifest's version has release notes", () => {
     const version = (JSON.parse(readText("apps/extension/manifest.json")) as { version: string }).version;
     const name = releaseName(version);
-    const release = `https://github.com/prashdev/ClipTripWire/releases/tag/v${name}`;
-    const links = [...PAGES.landing.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>(Get the (?:extension )?beta)<\/a>/g)];
-    assert.ok(links.length >= 2, "the hero and the extension section both have a beta link");
-    for (const m of links) assert.equal(m[1], release, `${m[2]} points elsewhere`);
+    const links = [...PAGES.landing.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>(Add to Chrome)<\/a>/g)];
+    assert.ok(links.length >= 2, "the hero and the extension section both have a store link");
+    for (const m of links) assert.equal(m[1], STORE, `${m[2]} points elsewhere`);
     assert.ok(readText(`docs/releases/v${name}.md`).includes(`cliptripwire-extension-${name}.zip`), "release notes name the zip");
   });
 
@@ -136,7 +139,7 @@ describe("live and planned claims", () => {
   });
 
   it("the landing page names only the project's own hosts and reserved ones", () => {
-    for (const m of PAGES.landing.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+    for (const m of PAGES.landing.replaceAll(`href="${STORE}"`, "").matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
       const host = (m[1] ?? "").toLowerCase();
       // www.w3.org is the SVG namespace in the favicon data URL: a name, not a request.
       assert.match(host, /^(?:github\.com|cliptripwire\.pages\.dev|www\.w3\.org|[a-z0-9.-]*example\.(?:com|invalid))$/, `unexpected host ${host}`);
